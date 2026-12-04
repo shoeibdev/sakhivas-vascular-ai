@@ -1,0 +1,1593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05090c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Sakhivas Medical – Live Scan</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<style>
+:root{
+  --bg:#05090c;--panel:#0a1318;--panel2:#0e1b22;--line:#1a2c35;--line2:#24404b;
+  --teal:#43d6c8;--teal2:#1fa59a;--text:#e9f2f4;--muted:#88a0a8;--dim:#5b727a;
+  --green:#7cff5a;--warn:#ffc24b;--bad:#ff5d6c;--radius:16px;
+  --safe-b:env(safe-area-inset-bottom,0px);--safe-t:env(safe-area-inset-top,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#020406;color:var(--text);
+  font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+#app{position:relative;height:100dvh;max-width:480px;margin:0 auto;background:var(--bg);
+  display:flex;flex-direction:column;overflow:hidden;border-left:1px solid #0d171c;border-right:1px solid #0d171c}
+.topbar{flex:none;display:flex;align-items:center;gap:8px;padding:calc(10px + var(--safe-t)) 12px 10px;border-bottom:1px solid var(--line)}
+.topbar h1{flex:1;margin:0;text-align:center;font-size:17px;font-weight:600;color:var(--teal);letter-spacing:.2px}
+.icon-btn{width:40px;height:40px;border-radius:12px;border:1px solid transparent;background:transparent;display:grid;place-items:center;color:var(--text)}
+.icon-btn:hover{background:var(--panel2)}
+.icon-btn svg{width:22px;height:22px}
+main{flex:1;min-height:0;position:relative}
+.screen{position:absolute;inset:0;overflow-y:auto;display:none;padding:12px 14px 18px}
+.screen.active{display:block}
+#scr-scan.active{display:flex;flex-direction:column;gap:10px;overflow:hidden}
+/* tabs */
+.tabs{flex:none;display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);padding:6px 4px calc(6px + var(--safe-b));background:#060c10}
+.tab{background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0;color:var(--dim);font-size:11px}
+.tab svg{width:22px;height:22px}
+.tab.active{color:var(--teal)}
+/* viewport */
+.viewport{position:relative;flex:1;min-height:200px;border-radius:20px;overflow:hidden;background:#000;border:1px solid var(--line)}
+#view{position:absolute;inset:0;width:100%;height:100%;display:block}
+.brackets i{position:absolute;width:34px;height:34px;border:3px solid var(--teal);opacity:.9;filter:drop-shadow(0 0 6px rgba(67,214,200,.6))}
+.brackets .tl{left:16px;top:16px;border-right:0;border-bottom:0;border-top-left-radius:6px}
+.brackets .tr{right:16px;top:16px;border-left:0;border-bottom:0;border-top-right-radius:6px}
+.brackets .bl{left:16px;bottom:16px;border-right:0;border-top:0;border-bottom-left-radius:6px}
+.brackets .br{right:16px;bottom:16px;border-left:0;border-top:0;border-bottom-right-radius:6px}
+.reticle{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;
+  border:2px solid rgba(255,255,255,.9);box-shadow:0 0 12px rgba(124,255,90,.6);transition:left .25s ease,top .25s ease,opacity .3s;opacity:0;pointer-events:none}
+.reticle::after{content:"";position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px;border-radius:50%;background:#fff}
+.reticle.on{opacity:1}
+.chip{position:absolute;display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:rgba(5,12,16,.78);
+  border:1px solid var(--line2);font-size:12px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.chip.quality{left:12px;top:12px}
+.chip.src{right:12px;top:12px;color:var(--muted)}
+.chip .dot{width:9px;height:9px;border-radius:50%;background:var(--dim)}
+.chip.good .dot{background:var(--green);box-shadow:0 0 8px var(--green)}
+.chip.fair .dot{background:var(--warn)}
+.chip.poor .dot{background:var(--bad)}
+.hint{position:absolute;left:50%;bottom:60px;transform:translateX(-50%);max-width:86%;text-align:center;padding:7px 12px;border-radius:12px;
+  background:rgba(5,12,16,.8);border:1px solid var(--line2);font-size:13px;opacity:0;transition:opacity .3s;pointer-events:none}
+.hint.on{opacity:1}
+.frozen-badge{position:absolute;left:50%;top:14px;transform:translateX(-50%);padding:4px 10px;border-radius:8px;background:var(--teal);color:#032;font-weight:700;font-size:11px;letter-spacing:1px;display:none}
+.frozen .frozen-badge{display:block}
+.flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+.flash.go{animation:flash .35s ease-out}
+@keyframes flash{0%{opacity:.8}100%{opacity:0}}
+.fallback{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;background:radial-gradient(circle at 50% 40%,#0d1d24,#03070a)}
+.fallback.on{display:flex}
+.fallback p{margin:0;color:var(--muted);font-size:14px}
+/* confidence panel */
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px}
+.conf-row{display:flex;justify-content:space-between;align-items:baseline;font-size:14px}
+.conf-row b{color:var(--teal);font-weight:600}
+.conf-row .pct{font-weight:700;font-size:16px}
+.bar{height:6px;border-radius:6px;background:#18272e;margin:8px 0 6px;overflow:hidden}
+.bar>div{height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,#2fbf6a,var(--green));transition:width .3s}
+.meta{font-size:12px;color:var(--dim);display:flex;justify-content:space-between;gap:8px}
+/* controls */
+.controls{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ctl{width:48px;height:48px;border-radius:14px;border:1px solid var(--line2);background:var(--panel2);display:grid;place-items:center;color:var(--text)}
+.ctl svg{width:22px;height:22px}
+.ctl.on{border-color:var(--teal);color:var(--teal)}
+.ctl:disabled{opacity:.35;cursor:default}
+.shutter{width:70px;height:70px;border-radius:50%;border:3px solid var(--teal);background:transparent;display:grid;place-items:center;box-shadow:0 0 18px rgba(67,214,200,.35)}
+.shutter::after{content:"";width:54px;height:54px;border-radius:50%;background:linear-gradient(145deg,#6ff0e2,#1a9b91)}
+.shutter:active::after{transform:scale(.92)}
+.seg{display:flex;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:3px;gap:3px}
+.seg button{flex:1;border:0;background:transparent;border-radius:9px;padding:7px 6px;font-size:12.5px;color:var(--muted);white-space:nowrap}
+.seg button.on{background:#16313a;color:var(--teal)}
+.row{display:flex;gap:8px;align-items:center}
+.row>.seg{flex:1}
+.mini{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--muted)}
+.mini input{flex:1}
+input[type=range]{accent-color:var(--teal);height:24px}
+/* generic */
+h2{font-size:13px;letter-spacing:1.6px;text-transform:uppercase;color:var(--muted);margin:18px 2px 8px;font-weight:600}
+h2:first-child{margin-top:4px}
+.btn{border:1px solid var(--line2);background:var(--panel2);border-radius:12px;padding:10px 14px;font-weight:600;font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.primary{background:linear-gradient(145deg,#4fe0d2,#1b9e94);border-color:transparent;color:#02201d}
+.btn.danger{color:var(--bad);border-color:#4a2228;background:#1a0d10}
+.btn.block{width:100%}
+.btn svg{width:18px;height:18px}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.field{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+.field label,.lbl{font-size:12px;color:var(--muted)}
+.field input,.field select,.field textarea{background:#07161b;border:1px solid var(--line2);border-radius:10px;padding:10px 12px;outline:none}
+.field input:focus,.field select:focus,.field textarea:focus{border-color:var(--teal)}
+textarea{resize:vertical;min-height:70px}
+.set{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.set:last-child{border-bottom:0}
+.set .t{font-size:14px}
+.set .d{font-size:12px;color:var(--dim);margin-top:2px}
+.set select{background:#07161b;border:1px solid var(--line2);border-radius:10px;padding:7px 10px;max-width:52%}
+.set input[type=range]{width:46%}
+.group{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.switch{position:relative;width:46px;height:28px;flex:none}
+.switch input{opacity:0;width:0;height:0;position:absolute}
+.switch span{position:absolute;inset:0;border-radius:28px;background:#1b2b32;transition:.2s}
+.switch span::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#cfdcdf;transition:.2s}
+.switch input:checked+span{background:var(--teal2)}
+.switch input:checked+span::after{transform:translateX(18px);background:#fff}
+.swatches{display:flex;gap:8px}
+.swatches button{width:26px;height:26px;border-radius:50%;border:2px solid transparent}
+.swatches button.on{border-color:#fff}
+/* map */
+.mapwrap{position:relative;border-radius:18px;overflow:hidden;border:1px solid var(--line);background:#000}
+#mapCanvas{display:block;width:100%;touch-action:manipulation}
+.mapwrap.pinmode{outline:2px dashed var(--teal);outline-offset:-4px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
+.stat .v{font-size:18px;font-weight:700;color:var(--teal)}
+.stat .k{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.8px}
+.pins{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.pin{display:flex;align-items:center;gap:6px;padding:4px 6px 4px 10px;border-radius:999px;background:var(--panel2);border:1px solid var(--line2);font-size:12px}
+.pin button{border:0;background:none;color:var(--muted);padding:0 4px;font-size:15px}
+.empty{text-align:center;color:var(--muted);padding:50px 20px}
+.empty svg{width:56px;height:56px;color:var(--teal);opacity:.7}
+.empty h3{color:var(--text);margin:12px 0 6px}
+/* history */
+.search{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;outline:none;margin-bottom:10px}
+.hcard{display:flex;gap:12px;align-items:center;padding:10px;background:var(--panel);border:1px solid var(--line);border-radius:14px;margin-bottom:8px;cursor:pointer}
+.hcard img{width:64px;height:82px;object-fit:cover;border-radius:10px;background:#000;flex:none}
+.hcard .info{flex:1;min-width:0}
+.hcard .t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hcard .s{font-size:12px;color:var(--muted)}
+.badge{display:inline-block;font-size:11px;padding:2px 8px;border-radius:999px;background:#103028;color:var(--green);margin-top:4px}
+.badge.fair{background:#30280f;color:var(--warn)}
+.badge.poor{background:#331418;color:var(--bad)}
+/* overlays */
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.6);display:none;z-index:40}
+.scrim.on{display:block}
+.drawer{position:absolute;top:0;bottom:0;left:0;width:82%;max-width:330px;background:var(--panel);border-right:1px solid var(--line);z-index:41;
+  transform:translateX(-102%);transition:transform .25s ease;padding:calc(18px + var(--safe-t)) 16px 18px;display:flex;flex-direction:column;gap:6px}
+.drawer.on{transform:none}
+.drawer .item{display:flex;align-items:center;gap:12px;padding:12px;border-radius:12px;background:none;border:0;text-align:left;width:100%}
+.drawer .item:hover{background:var(--panel2)}
+.drawer .item svg{width:20px;height:20px;color:var(--teal)}
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+.brand img{width:44px;height:44px}
+.brand .n{font-weight:800;letter-spacing:2px;font-size:18px}
+.brand .n span{color:var(--teal)}
+.brand .m{font-size:10px;letter-spacing:5px;color:var(--teal)}
+.tag{font-size:10px;letter-spacing:2.5px;color:var(--muted);margin:0 0 12px}
+.modal{position:absolute;inset:0;z-index:60;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(0,0,0,.72)}
+.modal.on{display:flex}
+.card{width:100%;max-height:92%;overflow:auto;background:var(--panel);border:1px solid var(--line2);border-radius:20px;padding:20px}
+.card h3{margin:0 0 8px;font-size:18px}
+.card p,.card li{color:var(--muted);font-size:14px}
+.card ul{padding-left:18px}
+.check{display:flex;gap:10px;align-items:flex-start;margin:14px 0;font-size:14px}
+.check input{margin-top:3px;accent-color:var(--teal);width:18px;height:18px}
+/* lock */
+.lock{position:absolute;inset:0;z-index:70;background:radial-gradient(circle at 50% 25%,#0c1d24,#030608);display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px}
+.lock.on{display:flex}
+.dots{display:flex;gap:12px;height:16px}
+.dots i{width:14px;height:14px;border-radius:50%;border:2px solid var(--teal)}
+.dots i.f{background:var(--teal)}
+.keypad{display:grid;grid-template-columns:repeat(3,72px);gap:14px}
+.keypad button{height:72px;border-radius:50%;border:1px solid var(--line2);background:var(--panel2);font-size:24px}
+.keypad button.ghost{border:0;background:none;font-size:14px;color:var(--muted)}
+.lock .err{color:var(--bad);min-height:20px;font-size:13px}
+.toast{position:absolute;left:50%;bottom:calc(84px + var(--safe-b));transform:translateX(-50%) translateY(20px);background:#0f2a2c;border:1px solid var(--teal2);
+  color:var(--text);padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:.25s;z-index:80;pointer-events:none;max-width:90%;text-align:center}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+.disc{font-size:11px;color:var(--dim);text-align:center;margin-top:14px}
+.chip.hand{left:58px;bottom:14px;cursor:pointer;color:var(--text)}
+.attn{display:flex;align-items:center;gap:8px;width:100%;margin-top:8px;padding:8px 0 0;border:0;border-top:1px solid var(--line);background:none;text-align:left;font-size:13px}
+.attn #attnText{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.attn b{min-width:22px;height:22px;border-radius:11px;display:grid;place-items:center;background:#30280f;color:var(--warn);font-size:12px;padding:0 6px}
+.attn b:empty{display:none}
+.ic{width:24px;height:24px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:800;font-size:13px;color:#031015}
+.ic.ok{background:var(--green)}.ic.info{background:var(--teal)}.ic.warn{background:var(--warn)}.ic.stop{background:var(--bad);color:#fff}
+.flag,.sitec{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:12px;background:var(--panel);border:1px solid var(--line);margin-bottom:6px}
+.flag .t,.sitec .t{font-weight:600;font-size:14px}
+.flag .d,.sitec .d{font-size:12.5px;color:var(--muted);margin-top:2px}
+.sitec .n{width:28px;height:28px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:800;background:#fff;color:#031015}
+.sitec.best{border-color:#2f7a4a;background:#0b1a14}
+.sitec .tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.sitec .tags span{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--panel2);border:1px solid var(--line2);color:var(--text)}
+.ck{display:flex;gap:10px;align-items:flex-start;padding:9px 4px;font-size:13.5px;border-bottom:1px solid var(--line)}
+.ck input{accent-color:var(--teal);width:18px;height:18px;margin-top:1px;flex:none}
+.ck:last-child{border-bottom:0}
+.legend{display:flex;flex-wrap:wrap;gap:10px;font-size:11.5px;color:var(--muted);margin:8px 2px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+#video{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+@media (min-width:600px){#app{margin-top:0;box-shadow:0 0 60px rgba(0,0,0,.6)}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <button class="icon-btn" id="menuBtn" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <h1 id="screenTitle">Live Scan</h1>
+    <button class="icon-btn" id="gearBtn" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  </header>
+
+  <main>
+    <!-- LIVE SCAN -->
+    <section class="screen active" id="scr-scan">
+      <div class="seg" id="srcSeg">
+        <button data-src="camera" class="on">Camera</button>
+        <button data-src="demo">Demo arm</button>
+        <button data-src="image">Photo</button>
+      </div>
+      <div class="viewport" id="viewport">
+        <canvas id="view"></canvas>
+        <div class="brackets"><i class="tl"></i><i class="tr"></i><i class="bl"></i><i class="br"></i></div>
+        <button class="chip hand" id="handChip"></button>
+        <div class="chip quality" id="qualityChip"><span class="dot"></span><span id="qualityText">Scan Quality: —</span></div>
+        <div class="chip src" id="srcChip">—</div>
+        <div class="frozen-badge">FROZEN</div>
+        <div class="hint" id="hint"></div>
+        <div class="flash" id="flash"></div>
+        <div class="fallback" id="fallback">
+          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#43d6c8" stroke-width="1.6"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+          <p id="fallbackMsg">Camera unavailable.</p>
+          <div class="row">
+            <button class="btn primary" id="fbRetry">Allow camera</button>
+            <button class="btn" id="fbDemo">Try demo</button>
+            <button class="btn" id="fbPhoto">Photo</button>
+          </div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="conf-row"><span>Confidence: <b id="confLabel">—</b></span><span class="pct" id="confPct">0%</span></div>
+        <div class="bar"><div id="confBar"></div></div>
+        <div class="meta"><span id="metaL">Vessel size: —</span><span id="metaR">0 fps</span></div>
+        <button class="attn" id="attnBtn"><span class="ic info" id="attnIcon">i</span><span id="attnText">Analysing…</span><b id="attnCount"></b>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5b727a" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg></button>
+      </div>
+      <div class="row">
+        <div class="seg" id="viewSeg">
+          <button data-view="raw" class="on">Live</button>
+          <button data-view="enhanced">Enhanced</button>
+          <button data-view="map">Map only</button>
+        </div>
+      </div>
+      <div class="mini"><span>Sensitivity</span><input type="range" id="quickSens" min="0" max="1" step="0.01"></div>
+      <div class="controls">
+        <button class="ctl" id="flipBtn" aria-label="Switch camera" title="Switch camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7h-3l-2-3H9L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"/><path d="M9 13a3 3 0 0 1 5.2-2M15 13a3 3 0 0 1-5.2 2"/><path d="M14 9v2h-2M10 17v-2h2"/></svg></button>
+        <button class="ctl" id="torchBtn" aria-label="Light" title="Light"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2h6l-1 6h3l-6 14v-9H8z"/></svg></button>
+        <button class="shutter" id="captureBtn" aria-label="Capture scan" title="Capture scan"></button>
+        <button class="ctl" id="freezeBtn" aria-label="Freeze frame" title="Freeze frame"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 5v14M15 5v14"/></svg></button>
+        <button class="ctl" id="reticleBtn" aria-label="Puncture guide" title="Puncture site guide on/off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/></svg></button>
+      </div>
+    </section>
+
+    <!-- VASCULAR MAP -->
+    <section class="screen" id="scr-map">
+      <div class="empty" id="mapEmpty">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M12 3v6M12 9l-5 4M12 9l5 4M7 13l-3 5M7 13l2 6M17 13l3 5M17 13l-2 6"/><circle cx="12" cy="3" r="1.2"/></svg>
+        <h3>No scan selected</h3>
+        <p>Capture a scan from Live Scan, or open one from History to review its vascular map.</p>
+        <button class="btn primary" data-goto="scan">Go to Live Scan</button>
+      </div>
+      <div id="mapBody" hidden>
+        <div class="mapwrap" id="mapWrap"><canvas id="mapCanvas"></canvas></div>
+        <div class="stats">
+          <div class="stat"><div class="v" id="mConf">–</div><div class="k">Confidence</div></div>
+          <div class="stat"><div class="v" id="mQual">–</div><div class="k">Quality</div></div>
+          <div class="stat"><div class="v" id="mSize">–</div><div class="k">Vessel size</div></div>
+        </div>
+        <div class="seg" id="mapLayerSeg" style="margin-bottom:8px">
+          <button data-layer="raw" class="on">Photo</button>
+          <button data-layer="enhanced">Enhanced</button>
+          <button data-layer="map">Map only</button>
+        </div>
+        <div class="mini"><span style="width:92px">Overlay</span><input type="range" id="mapOpacity" min="0" max="1" step="0.01" value="0.85"></div>
+        <div class="mini"><span style="width:92px">Before / After</span><input type="range" id="mapSplit" min="0" max="1" step="0.01" value="1"></div>
+        <div class="row" style="margin:10px 0">
+          <button class="btn" id="pinModeBtn" style="flex:1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Add marker</span></button>
+          <button class="btn" id="toggleTargetBtn" style="flex:1">Guides: On</button>
+        </div>
+        <div class="pins" id="pinList"></div>
+        <div class="legend"><span><i style="background:#fff"></i>Suggested site</span><span><i style="background:#43d6c8"></i>Alternative / your marker</span><span><i style="background:#ffc24b"></i>Avoid (fork / dark area)</span></div>
+        <h2>Suggested puncture sites</h2>
+        <div id="siteList"></div>
+        <h2>Needs attention</h2>
+        <div id="flagList"></div>
+        <h2>Before you puncture</h2>
+        <div class="group" style="padding:4px 10px" id="checkList"></div>
+        <h2>Scan details</h2>
+        <div class="field"><label for="fRef">Reference ID (de-identified — no names)</label><input id="fRef" maxlength="40" placeholder="e.g. BED-12 / CASE-0042"></div>
+        <div class="field"><label for="fSite">Anatomical site</label>
+          <select id="fSite"><option value="">Not specified</option><option>Left forearm</option><option>Right forearm</option><option>Left antecubital fossa</option><option>Right antecubital fossa</option><option>Left hand (dorsal)</option><option>Right hand (dorsal)</option><option>Left lower leg</option><option>Right lower leg</option><option>Foot (dorsal)</option><option>Other</option></select></div>
+        <div class="field"><label for="fNotes">Clinical notes</label><textarea id="fNotes" maxlength="1000" placeholder="Observations, tourniquet used, attempts…"></textarea></div>
+        <div class="lbl" id="mDate" style="margin-bottom:12px"></div>
+        <div class="btns">
+          <button class="btn primary" id="saveScanBtn">Save changes</button>
+          <button class="btn" id="exportBtn">Export PNG</button>
+          <button class="btn" id="shareBtn">Share</button>
+          <button class="btn danger" id="deleteScanBtn">Delete</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- HISTORY -->
+    <section class="screen" id="scr-history">
+      <div class="stats" id="hStats">
+        <div class="stat"><div class="v" id="hCount">0</div><div class="k">Scans</div></div>
+        <div class="stat"><div class="v" id="hAvg">–</div><div class="k">Avg conf.</div></div>
+        <div class="stat"><div class="v" id="hToday">0</div><div class="k">Today</div></div>
+      </div>
+      <input class="search" id="hSearch" placeholder="Search by reference, site or notes…" type="search">
+      <div id="hList"></div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section class="screen" id="scr-settings">
+      <h2>Imaging</h2>
+      <div class="group">
+        <div class="set"><div><div class="t">Imaging mode</div><div class="d">Use NIR when the Sakhivas NIR attachment is connected</div></div>
+          <select data-key="mode"><option value="visible">Standard camera (visible)</option><option value="nir">NIR attachment (850 nm)</option></select></div>
+        <div class="set"><div><div class="t">Detection region</div><div class="d">"Entire frame" works for all skin tones and lighting</div></div>
+          <select data-key="region"><option value="skin">Skin detection</option><option value="all">Entire frame</option></select></div>
+        <div class="set"><div><div class="t">Sensitivity</div><div class="d">Higher shows fainter, smaller vessels</div></div><input type="range" data-key="sensitivity" min="0" max="1" step="0.01"></div>
+        <div class="set"><div><div class="t">Processing quality</div><div class="d">Higher is sharper but uses more battery</div></div>
+          <select data-key="quality"><option value="fast">Fast</option><option value="balanced">Balanced</option><option value="high">High detail</option></select></div>
+        <div class="set"><div><div class="t">Default camera</div></div>
+          <select data-key="facing"><option value="environment">Rear</option><option value="user">Front</option></select></div>
+      </div>
+      <h2>Display</h2>
+      <div class="group">
+        <div class="set"><div class="t">Overlay colour</div><div class="swatches" id="swatches"></div></div>
+        <div class="set"><div><div class="t">Overlay opacity</div></div><input type="range" data-key="opacity" min="0.1" max="1" step="0.01"></div>
+        <div class="set"><div><div class="t">Glow effect</div></div><label class="switch"><input type="checkbox" data-key="glow"><span></span></label></div>
+        <div class="set"><div><div class="t">Puncture site guide</div><div class="d">Ranks straight, well-defined vein segments away from forks</div></div><label class="switch"><input type="checkbox" data-key="reticle"><span></span></label></div>
+        <div class="set"><div><div class="t">Mark areas to avoid</div><div class="d">Vein forks and dark areas (bruise, scar, tattoo)</div></div><label class="switch"><input type="checkbox" data-key="avoid"><span></span></label></div>
+        <div class="set"><div><div class="t">Patient's hand is at the…</div><div class="d">Sets the needle-direction arrow (toward the heart)</div></div>
+          <select data-key="hand"><option value="none">Not set</option><option value="bottom">Bottom of screen</option><option value="top">Top of screen</option><option value="left">Left of screen</option><option value="right">Right of screen</option></select></div>
+        <div class="set"><div><div class="t">Coaching hints</div></div><label class="switch"><input type="checkbox" data-key="hints"><span></span></label></div>
+        <div class="set"><div><div class="t">Haptic feedback</div></div><label class="switch"><input type="checkbox" data-key="haptics"><span></span></label></div>
+      </div>
+      <h2>Security &amp; privacy</h2>
+      <div class="group">
+        <div class="set"><div><div class="t">App PIN lock</div><div class="d" id="pinState">Off</div></div><button class="btn" id="pinBtn">Set PIN</button></div>
+        <div class="set"><div><div class="t">Lock when app is hidden</div></div><label class="switch"><input type="checkbox" data-key="autoLock"><span></span></label></div>
+        <div class="set"><div><div class="t">Auto-delete scans after</div><div class="d">Scans are stored only on this device</div></div>
+          <select data-key="retention"><option value="0">Never</option><option value="1">1 day</option><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option></select></div>
+        <div class="set"><div><div class="t">Delete all scans</div><div class="d" id="storageInfo">—</div></div><button class="btn danger" id="clearBtn">Delete</button></div>
+      </div>
+      <h2>About</h2>
+      <div class="group">
+        <div class="set"><div><div class="t">Sakhivas Medical</div><div class="d" id="verInfo">Version</div></div><button class="btn" id="aboutBtn">Info</button></div>
+        <div class="set"><div><div class="t">Reset all settings</div></div><button class="btn" id="resetBtn">Reset</button></div>
+      </div>
+      <p class="disc">For professional use only. Not intended for self-diagnosis or self-injection.</p>
+    </section>
+  </main>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="scan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="12" r="3"/></svg>Live Scan</button>
+    <button class="tab" data-tab="map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><path d="M12 6v4l-2 2M12 10l2 2"/></svg>Vascular Map</button>
+    <button class="tab" data-tab="history"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg>History</button>
+    <button class="tab" data-tab="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Settings</button>
+  </nav>
+
+  <!-- drawer -->
+  <div class="scrim" id="scrim"></div>
+  <aside class="drawer" id="drawer">
+    <div class="brand"><img src="icon.svg" alt=""><div><div class="n">SAKHI<span>VAS</span></div><div class="m">MEDICAL™</div></div></div>
+    <p class="tag">AI-POWERED VASCULAR IMAGING</p>
+    <button class="item" data-act="help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01"/></svg>Scanning tips</button>
+    <button class="item" data-act="disclaimer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M12 8v5M12 16v.01"/></svg>Intended use &amp; safety</button>
+    <button class="item" data-act="lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Lock now</button>
+    <button class="item" data-act="install" id="installItem" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Install app</button>
+    <button class="item" data-act="about"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>About</button>
+    <div style="flex:1"></div>
+    <p class="disc">All imaging is processed on-device. No images leave this phone.</p>
+  </aside>
+
+  <!-- modals -->
+  <div class="modal" id="modal"><div class="card" id="modalCard"></div></div>
+  <div class="lock" id="lock">
+    <img src="icon.svg" alt="" width="64" height="64">
+    <div style="font-weight:700;letter-spacing:2px">SAKHI<span style="color:var(--teal)">VAS</span> MEDICAL</div>
+    <div style="color:var(--muted);font-size:14px">Enter PIN to unlock</div>
+    <div class="dots" id="pinDots"></div>
+    <div class="err" id="pinErr"></div>
+    <div class="keypad" id="keypad"></div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <video id="video" playsinline muted autoplay></video>
+  <input type="file" id="fileIn" accept="image/*" hidden>
+</div>
+
+<script>
+'use strict';
+const VERSION = '1.0.0';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v;
+const sstep = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0)); return t * t * (3 - 2 * t); };
+const mkCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const hex2rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+const fmtDate = t => new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* ------------------------------------------------------------------ settings */
+const COLORS = ['#7cff5a', '#43f0e0', '#ff4fd8', '#ffd84a', '#ffffff'];
+const DEFAULTS = {
+  mode: 'visible', region: 'skin', sensitivity: 0.55, quality: 'balanced', facing: 'environment',
+  color: '#7cff5a', opacity: 0.85, glow: true, reticle: true, avoid: true, hand: 'none', hints: true, haptics: true,
+  view: 'raw', autoLock: true, retention: '0', ack: false, pinHash: null, pinSalt: null
+};
+const settings = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem('sv.settings') || '{}'));
+const saveSettings = () => localStorage.setItem('sv.settings', JSON.stringify(settings));
+
+/* ------------------------------------------------------------------ storage (IndexedDB, on-device only) */
+const DB = {
+  _p: null,
+  open() {
+    return this._p ||= new Promise((res, rej) => {
+      const r = indexedDB.open('sakhivas', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('scans', { keyPath: 'id' });
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    });
+  },
+  async run(mode, fn) {
+    const db = await this.open();
+    return new Promise((res, rej) => {
+      const t = db.transaction('scans', mode); const req = fn(t.objectStore('scans'));
+      t.oncomplete = () => res(req && req.result); t.onerror = () => rej(t.error);
+    });
+  },
+  all() { return this.run('readonly', s => s.getAll()); },
+  get(id) { return this.run('readonly', s => s.get(id)); },
+  put(o) { return this.run('readwrite', s => s.put(o)); },
+  del(id) { return this.run('readwrite', s => s.delete(id)); },
+  clear() { return this.run('readwrite', s => s.clear()); }
+};
+
+/* ------------------------------------------------------------------ imaging engine
+   Pipeline per frame (on-device, downscaled):
+   1. Channel selection (green-weighted for visible light, luma for NIR) + region mask
+   2. Masked local contrast normalisation (adaptive, CLAHE-like)
+   3. Multi-scale Hessian ridge filter (Frangi-style) for dark tubular structures
+   4. Robust adaptive thresholding + temporal smoothing
+   5. Scan quality (exposure, focus, motion, coverage) and detection confidence
+   6. Target-site suggestion: most prominent continuous vessel segment */
+const kCache = new Map();
+function gKernel(s) {
+  const key = s.toFixed(2); if (kCache.has(key)) return kCache.get(key);
+  const r = Math.max(1, Math.ceil(s * 3)), k = new Float32Array(2 * r + 1); let sum = 0;
+  for (let i = -r; i <= r; i++) { const v = Math.exp(-(i * i) / (2 * s * s)); k[i + r] = v; sum += v; }
+  for (let i = 0; i < k.length; i++) k[i] /= sum;
+  kCache.set(key, k); return k;
+}
+function gBlur(src, dst, tmp, W, H, s) {
+  const k = gKernel(s), r = (k.length - 1) >> 1;
+  for (let y = 0; y < H; y++) {
+    const o = y * W;
+    for (let x = 0; x < W; x++) {
+      let a = 0;
+      for (let i = -r; i <= r; i++) { let xx = x + i; xx = xx < 0 ? 0 : xx >= W ? W - 1 : xx; a += src[o + xx] * k[i + r]; }
+      tmp[o + x] = a;
+    }
+  }
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      let a = 0;
+      for (let i = -r; i <= r; i++) { let yy = y + i; yy = yy < 0 ? 0 : yy >= H ? H - 1 : yy; a += tmp[yy * W + x] * k[i + r]; }
+      dst[y * W + x] = a;
+    }
+  }
+}
+function integral(src, W, H, I) {
+  const W1 = W + 1; I.fill(0, 0, W1);
+  for (let y = 0; y < H; y++) {
+    let row = 0; I[(y + 1) * W1] = 0;
+    for (let x = 0; x < W; x++) { row += src[y * W + x]; I[(y + 1) * W1 + x + 1] = I[y * W1 + x + 1] + row; }
+  }
+}
+const boxSum = (I, W1, x0, y0, x1, y1) => I[(y1 + 1) * W1 + x1 + 1] - I[y0 * W1 + x1 + 1] - I[(y1 + 1) * W1 + x0] + I[y0 * W1 + x0];
+
+class VeinEngine {
+  constructor() { this.W = 0; this.H = 0; }
+  reset() { this.first = true; this.ref = 0; this.pEma = 0; this.conf = 0; this.q = 0; this.tx = .5; this.ty = .5; this.tOn = 0; }
+  ensure(W, H) {
+    if (W === this.W && H === this.H) return;
+    this.W = W; this.H = H; const N = W * H, F = () => new Float32Array(N), D = () => new Float64Array((W + 1) * (H + 1));
+    Object.assign(this, {
+      gray: F(), prev: F(), mask: F(), core: new Uint8Array(N), mg: F(), mg2: F(), norm: F(), L: F(), tmp: F(),
+      v: F(), vs: F(), sc: new Uint8Array(N), I1: D(), I2: D(), I3: D(), alpha: new Uint8ClampedArray(N), hist: new Uint32Array(256)
+    });
+    this.reset();
+  }
+  process(img, o) {
+    const { W, H } = this, N = W * H, W1 = W + 1, d = img.data;
+    const { gray, prev, mask, core, mg, mg2, norm, L, tmp, v, vs, sc, I1, I2, I3, alpha, hist } = this;
+    const nir = o.mode === 'nir', useSkin = !nir && o.region === 'skin';
+    let skin = 0, ysum = 0;
+    // 1. channel + region mask
+    for (let i = 0, p = 0; i < N; i++, p += 4) {
+      const r = d[p], g = d[p + 1], b = d[p + 2], y = .299 * r + .587 * g + .114 * b;
+      const gv = nir ? y : .2 * r + .7 * g + .1 * b;
+      let m = y > 28 && y < 252;
+      if (m && useSkin) {
+        const cb = 128 - .168736 * r - .331264 * g + .5 * b, cr = 128 + .5 * r - .418688 * g - .081312 * b;
+        m = cb >= 70 && cb <= 135 && cr >= 128 && cr <= 182;
+      }
+      gray[i] = gv; mask[i] = m ? 1 : 0; mg[i] = m ? gv : 0; mg2[i] = m ? gv * gv : 0;
+      if (m) { skin++; ysum += y; }
+    }
+    // 2. eroded core mask + masked local normalisation
+    integral(mask, W, H, I1); integral(mg, W, H, I2); integral(mg2, W, H, I3);
+    const er = Math.max(2, Math.round(W / 60)), R = Math.max(6, Math.round(W / 14));
+    let coreN = 0;
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const i = y * W + x;
+        if (!mask[i]) { core[i] = 0; norm[i] = 0; continue; }
+        let x0 = x - er, x1 = x + er, y0 = y - er, y1 = y + er;
+        if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 >= W) x1 = W - 1; if (y1 >= H) y1 = H - 1;
+        const c = boxSum(I1, W1, x0, y0, x1, y1) / ((x1 - x0 + 1) * (y1 - y0 + 1));
+        core[i] = c > .97 ? 1 : 0; coreN += core[i];
+        x0 = x - R; x1 = x + R; y0 = y - R; y1 = y + R;
+        if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 >= W) x1 = W - 1; if (y1 >= H) y1 = H - 1;
+        const n = boxSum(I1, W1, x0, y0, x1, y1), s = boxSum(I2, W1, x0, y0, x1, y1), s2 = boxSum(I3, W1, x0, y0, x1, y1);
+        const mean = s / n, sd = Math.sqrt(Math.max(0, s2 / n - mean * mean));
+        let z = (gray[i] - mean) / (sd + 3); norm[i] = z > 3 ? 3 : z < -3 ? -3 : z;
+      }
+    }
+    // 3. multi-scale Hessian vesselness (dark ridges)
+    v.fill(0);
+    const sig = [1.2, 2.0, 3.2].map(s => s * W / 256);
+    for (let k = 0; k < sig.length; k++) {
+      const s = sig[k], s2 = s * s; gBlur(norm, L, tmp, W, H, s);
+      for (let y = 1; y < H - 1; y++) {
+        for (let x = 1; x < W - 1; x++) {
+          const i = y * W + x; if (!core[i]) continue;
+          const c = L[i];
+          const dxx = (L[i + 1] - 2 * c + L[i - 1]) * s2, dyy = (L[i + W] - 2 * c + L[i - W]) * s2;
+          const dxy = (L[i + W + 1] - L[i + W - 1] - L[i - W + 1] + L[i - W - 1]) * .25 * s2;
+          const tr = dxx + dyy, df = Math.sqrt((dxx - dyy) * (dxx - dyy) + 4 * dxy * dxy);
+          const l1 = (tr + df) * .5, l2 = (tr - df) * .5;
+          if (l1 <= 0) continue;
+          const la = l2 < 0 ? -l2 : l2; if (la > l1) continue;
+          const rb = la / l1, val = l1 * Math.exp(-2 * rb * rb);
+          if (val > v[i]) { v[i] = val; sc[i] = k; }
+        }
+      }
+    }
+    // motion
+    let md = 0, mc = 0;
+    if (!this.first) for (let i = 0; i < N; i += 3) if (core[i]) { md += Math.abs(gray[i] - prev[i]); mc++; }
+    const motion = mc ? md / mc : 0; prev.set(gray);
+    // 4. robust reference (98.5th percentile), temporal smoothing, threshold
+    let vmax = 0; for (let i = 0; i < N; i++) if (core[i] && v[i] > vmax) vmax = v[i];
+    hist.fill(0); let p = 0;
+    if (vmax > 0 && coreN > 0) {
+      for (let i = 0; i < N; i++) if (core[i]) hist[Math.min(255, (v[i] / vmax * 255) | 0)]++;
+      const target = coreN * .985; let acc = 0, b = 0;
+      for (; b < 256; b++) { acc += hist[b]; if (acc >= target) break; }
+      p = (b + .5) / 256 * vmax;
+    }
+    const FLOOR = .22;
+    this.pEma = this.first ? p : this.pEma * .85 + p * .15;
+    const ref = Math.max(p, FLOOR);
+    this.ref = this.first ? ref : this.ref * .85 + ref * .15;
+    const a = this.first ? 0 : motion > 7 ? .25 : .55;
+    for (let i = 0; i < N; i++) vs[i] = vs[i] * a + v[i] * (1 - a);
+    const t0 = this.ref * (.8 - .6 * o.sensitivity), t1 = t0 * 2 + 1e-6;
+    let vesselPx = 0;
+    for (let i = 0; i < N; i++) {
+      const x = vs[i]; let al = 0;
+      if (x > t0) al = x >= t1 ? 1 : sstep(t0, t1, x);
+      alpha[i] = al * 255; if (al > .5) vesselPx++;
+    }
+    // 5. quality metrics
+    let ls = 0, ls2 = 0, lc = 0;
+    for (let y = 1; y < H - 1; y += 2) for (let x = 1; x < W - 1; x += 2) {
+      const i = y * W + x; if (!core[i]) continue;
+      const lap = gray[i - 1] + gray[i + 1] + gray[i - W] + gray[i + W] - 4 * gray[i]; ls += lap; ls2 += lap * lap; lc++;
+    }
+    const lapVar = lc ? ls2 / lc - (ls / lc) ** 2 : 0, cov = coreN / N, bright = skin ? ysum / skin : 0;
+    const sc4 = {
+      light: sstep(40, 85, bright) * (1 - sstep(215, 248, bright)),
+      focus: sstep(.8, 6, lapVar),
+      steady: this.first ? 1 : 1 - sstep(3, 12, motion),
+      cover: sstep(.05, .25, cov)
+    };
+    const vals = Object.values(sc4), avg = vals.reduce((s, x) => s + x, 0) / 4, mn = Math.min(...vals);
+    const qRaw = .55 * mn + .45 * avg;
+    this.q = this.first ? qRaw : this.q * .8 + qRaw * .2;
+    let issue = null;
+    if (mn < .6) {
+      const k = Object.keys(sc4).find(k => sc4[k] === mn);
+      issue = k === 'light' ? (bright < 85 ? 'Too dark — add light or enable the light' : 'Too bright — reduce glare')
+        : k === 'focus' ? 'Out of focus — hold 15–25 cm from skin'
+        : k === 'steady' ? 'Hold steady' : 'Centre the limb inside the frame';
+    }
+    // confidence
+    const frac = coreN ? vesselPx / coreN : 0;
+    const qStruct = sstep(.008, .04, frac) * (1 - sstep(.3, .5, frac));
+    const qStrength = sstep(FLOOR * .8, FLOOR * 3.5, this.pEma);
+    const cRaw = 100 * (.45 * this.q + .3 * qStrength + .25 * qStruct);
+    this.conf = this.first ? cRaw : this.conf * .85 + cRaw * .15;
+    if (cov < .05) issue = 'No limb detected — centre the arm inside the brackets';
+    if (!issue && qStrength < .35 && this.q > .5) issue = 'Few vessels visible — try a tourniquet or NIR mode';
+    // 6. target site: strongest continuous vessel near the centre
+    for (let i = 0; i < N; i++) mg[i] = vs[i] * alpha[i] / 255;
+    integral(mg, W, H, I2);
+    const tr = Math.max(3, Math.round(W / 28)); let best = 0, bx = -1, by = -1;
+    for (let y = Math.round(H * .15); y < H * .85; y += 2) for (let x = Math.round(W * .15); x < W * .85; x += 2) {
+      const sc0 = boxSum(I2, W1, x - tr, y - tr, x + tr, y + tr) / ((2 * tr + 1) ** 2);
+      const dx = x / W - .5, dy = y / H - .5, s = sc0 * (1 - .8 * (dx * dx + dy * dy));
+      if (s > best) { best = s; bx = x; by = y; }
+    }
+    let found = best > this.ref * .12 && this.conf > 30, size = null;
+    if (found) {
+      this.tx = this.tOn ? this.tx * .7 + bx / W * .3 : bx / W; this.ty = this.tOn ? this.ty * .7 + by / H * .3 : by / H;
+      let mv = 0, ms = 0;
+      for (let y = by - tr; y <= by + tr; y++) for (let x = bx - tr; x <= bx + tr; x++) { const i = y * W + x; if (vs[i] > mv) { mv = vs[i]; ms = sc[i]; } }
+      size = ['Small', 'Medium', 'Large'][ms];
+    }
+    this.tOn = found ? 1 : 0;
+    this.first = false;
+    return {
+      quality: this.q, issue, conf: clamp(this.conf, 0, 98), frac, motion, bright, lapVar, cov, scores: sc4,
+      target: { found, x: this.tx, y: this.ty }, size
+    };
+  }
+  enhancedInto(ctx) {
+    const { W, H, norm, mask } = this, id = ctx.createImageData(W, H), dd = id.data;
+    for (let i = 0, p = 0; i < W * H; i++, p += 4) {
+      const g = mask[i] ? clamp(128 + norm[i] * 48, 0, 255) : 10;
+      dd[p] = g; dd[p + 1] = g; dd[p + 2] = g; dd[p + 3] = 255;
+    }
+    ctx.putImageData(id, 0, 0);
+  }
+}
+
+function paintMask(alpha, W, H, color, canvas) {
+  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+  const ctx = canvas.getContext('2d'), id = ctx.createImageData(W, H), dd = id.data, [r, g, b] = hex2rgb(color);
+  for (let i = 0, p = 0; i < W * H; i++, p += 4) { dd[p] = r; dd[p + 1] = g; dd[p + 2] = b; dd[p + 3] = alpha[i]; }
+  ctx.putImageData(id, 0, 0);
+}
+function compositeOverlay(ctx, ov, x, y, w, h, op, glow) {
+  ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  if (glow && 'filter' in ctx) {
+    ctx.globalAlpha = op * .9; ctx.filter = `blur(${Math.max(2, Math.round(w / 90))}px)`;
+    ctx.drawImage(ov, x, y, w, h); ctx.filter = 'none';
+  }
+  ctx.globalAlpha = op; ctx.drawImage(ov, x, y, w, h); ctx.restore();
+}
+
+/* ------------------------------------------------------------------ puncture-site & attention analysis
+   1. Vessel map -> skeleton (Zhang-Suen) + distance transform (vessel width)
+   2. Trace vessel segments, find forks (junctions with >=3 real branches)
+   3. Score windows along each segment: straightness, width, contrast, distance from forks,
+      dark areas and frame edge -> top 3 suggested sites
+   4. Dark-area detector (bruise / haematoma / scar / tattoo) -> avoid zones
+   5. Attention flags for the clinician */
+function thin(img, W, H) {
+  const del = [];
+  for (let it = 0, changed = true; changed && it < 25; it++) {
+    changed = false;
+    for (let pass = 0; pass < 2; pass++) {
+      del.length = 0;
+      for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+        const i = y * W + x; if (!img[i]) continue;
+        const p2 = img[i - W], p3 = img[i - W + 1], p4 = img[i + 1], p5 = img[i + W + 1], p6 = img[i + W], p7 = img[i + W - 1], p8 = img[i - 1], p9 = img[i - W - 1];
+        const B = p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9; if (B < 2 || B > 6) continue;
+        const A = (!p2 && p3) + (!p3 && p4) + (!p4 && p5) + (!p5 && p6) + (!p6 && p7) + (!p7 && p8) + (!p8 && p9) + (!p9 && p2);
+        if (A !== 1) continue;
+        if (pass === 0 ? (p2 * p4 * p6 || p4 * p6 * p8) : (p2 * p4 * p8 || p2 * p6 * p8)) continue;
+        del.push(i);
+      }
+      for (const i of del) img[i] = 0;
+      if (del.length) changed = true;
+    }
+  }
+}
+class SiteAnalyzer {
+  ensure(W, H) {
+    if (W === this.W && H === this.H) return;
+    this.W = W; this.H = H; const N = W * H, D = () => new Float64Array((W + 1) * (H + 1));
+    Object.assign(this, { bin: new Uint8Array(N), sk: new Uint8Array(N), dt: new Uint16Array(N), cn: new Uint8Array(N),
+      jl: new Int32Array(N), vis: new Uint8Array(N), f: new Float32Array(N), Ig: D(), Ig2: D(), Ic: D(), Ib: D() });
+  }
+  run(E) {
+    const W = E.W, H = E.H, N = W * H; this.ensure(W, H);
+    const { bin, sk, dt, cn, jl, vis, f, Ig, Ig2, Ic, Ib } = this, W1 = W + 1;
+    const nb = [-W, 1, W, -1, -W + 1, W + 1, W - 1, -W - 1];
+    // 1. binary vessel map
+    for (let i = 0; i < N; i++) bin[i] = E.alpha[i] > 35 && E.core[i] ? 1 : 0;
+    for (let x = 0; x < W; x++) { bin[x] = 0; bin[N - W + x] = 0; }
+    for (let y = 0; y < H; y++) { bin[y * W] = 0; bin[y * W + W - 1] = 0; }
+    // distance transform (chamfer 3-4)
+    for (let i = 0; i < N; i++) dt[i] = bin[i] ? 60000 : 0;
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; if (dt[i]) dt[i] = Math.min(dt[i], dt[i - 1] + 3, dt[i - W] + 3, dt[i - W - 1] + 4, dt[i - W + 1] + 4); }
+    for (let y = H - 2; y > 0; y--) for (let x = W - 2; x > 0; x--) { const i = y * W + x; if (dt[i]) dt[i] = Math.min(dt[i], dt[i + 1] + 3, dt[i + W] + 3, dt[i + W + 1] + 4, dt[i + W - 1] + 4); }
+    const widthAt = i => Math.max(1, 2 * dt[i] / 3 - 1);
+    // skeleton + crossing numbers
+    sk.set(bin); thin(sk, W, H);
+    for (let i = 0; i < N; i++) {
+      cn[i] = 0; if (!sk[i]) continue;
+      const ring = [i - W, i - W + 1, i + 1, i + W + 1, i + W, i + W - 1, i - 1, i - W - 1];
+      let a = 0; for (let k = 0; k < 8; k++) if (!sk[ring[k]] && sk[ring[(k + 1) & 7]]) a++;
+      cn[i] = a;
+    }
+    // junction clusters
+    jl.fill(0); const nodes = [];
+    for (let i = 0; i < N; i++) {
+      if (!sk[i] || cn[i] < 3 || jl[i]) continue;
+      const id = nodes.length + 1, st = [i]; jl[i] = id; let sx = 0, sy = 0, c = 0;
+      while (st.length) { const j = st.pop(); sx += j % W; sy += (j / W) | 0; c++;
+        for (const d of nb) { const k = j + d; if (sk[k] && cn[k] >= 3 && !jl[k]) { jl[k] = id; st.push(k); } } }
+      nodes.push({ x: sx / c, y: sy / c, deg: 0 });
+    }
+    // trace segments
+    vis.fill(0); const segs = [];
+    const jN = i => { for (const d of nb) if (jl[i + d]) return jl[i + d]; return 0; };
+    const walk = s0 => {
+      const path = [s0]; vis[s0] = 1; let cur = s0; const a = jN(s0);
+      for (;;) {
+        let nx = -1; for (const d of nb) { const j = cur + d; if (sk[j] && !vis[j] && !jl[j]) { nx = j; break; } }
+        if (nx < 0) break; vis[nx] = 1; path.push(nx); cur = nx;
+        if (path.length > 2 && jN(cur)) break;
+      }
+      return { path, a, b: path.length > 1 ? jN(cur) : 0 };
+    };
+    for (let i = 0; i < N; i++) if (sk[i] && !jl[i] && !vis[i] && (cn[i] === 1 || jN(i))) segs.push(walk(i));
+    for (let i = 0; i < N; i++) if (sk[i] && !jl[i] && !vis[i]) segs.push(walk(i));
+    const spur = W * .05;
+    for (const sg of segs) {
+      const P = sg.path, cl = new Float32Array(P.length);
+      for (let k = 1; k < P.length; k++) { const dx = P[k] % W - P[k - 1] % W, dy = ((P[k] / W) | 0) - ((P[k - 1] / W) | 0); cl[k] = cl[k - 1] + Math.hypot(dx, dy); }
+      sg.cl = cl; sg.len = cl[P.length - 1] || 0;
+      if (sg.len >= spur) { if (sg.a) nodes[sg.a - 1].deg++; if (sg.b && sg.b !== sg.a) nodes[sg.b - 1].deg++; }
+    }
+    const forks = nodes.filter(n => n.deg >= 3);
+    // the vessel filter often leaves a small gap where veins join: a branch that ends against
+    // the middle of another vein, or three vein ends meeting, is also a fork
+    const g = W * .055, big = segs.filter(sg => sg.len >= spur);
+    const xy = i => [i % W, (i / W) | 0];
+    for (const A of big) {
+      for (const endIdx of [0, A.path.length - 1]) {
+        if ((endIdx === 0 ? A.a : A.b)) continue;
+        const [ex, ey] = xy(A.path[endIdx]); let touches = 0, interior = false;
+        for (const B of big) {
+          if (B === A) continue; let bd = 1e9, bk = -1;
+          for (let k = 0; k < B.path.length; k += 1) { const [x, y] = xy(B.path[k]); const d = Math.hypot(x - ex, y - ey); if (d < bd) { bd = d; bk = k; } }
+          if (bd > g) continue; touches++;
+          if (B.cl[bk] > g && B.len - B.cl[bk] > g) interior = true;
+        }
+        if (interior || touches >= 2) {
+          if (!forks.some(fk => Math.hypot(fk.x - ex, fk.y - ey) < g * 1.5)) forks.push({ x: ex, y: ey, deg: 3 });
+        }
+      }
+    }
+    // 4. dark areas (bruise / haematoma / scar / tattoo): blob much darker than surrounding skin, not a vessel
+    for (let i = 0; i < N; i++) f[i] = E.core[i] ? E.gray[i] : 0; integral(f, W, H, Ig);
+    for (let i = 0; i < N; i++) f[i] = E.core[i] ? E.gray[i] * E.gray[i] : 0; integral(f, W, H, Ig2);
+    for (let i = 0; i < N; i++) f[i] = E.core[i]; integral(f, W, H, Ic);
+    for (let i = 0; i < N; i++) f[i] = bin[i]; integral(f, W, H, Ib);
+    const rb = Math.max(4, Math.round(W / 20)), rL = rb * 3, step = Math.max(2, Math.round(W / 64)), cells = new Map();
+    for (let y = rb; y < H - rb; y += step) for (let x = rb; x < W - rb; x += step) {
+      const area = (2 * rb + 1) ** 2, cc = boxSum(Ic, W1, x - rb, y - rb, x + rb, y + rb);
+      if (cc < area * .95) continue;
+      const vf = boxSum(Ib, W1, x - rb, y - rb, x + rb, y + rb) / cc; if (vf > .3) continue;
+      const mi = boxSum(Ig, W1, x - rb, y - rb, x + rb, y + rb) / cc;
+      const X0 = Math.max(0, x - rL), Y0 = Math.max(0, y - rL), X1 = Math.min(W - 1, x + rL), Y1 = Math.min(H - 1, y + rL);
+      const cL = boxSum(Ic, W1, X0, Y0, X1, Y1); if (cL < 1) continue;
+      const mo = boxSum(Ig, W1, X0, Y0, X1, Y1) / cL, sd = Math.sqrt(Math.max(0, boxSum(Ig2, W1, X0, Y0, X1, Y1) / cL - mo * mo));
+      if ((mi - mo) / (sd + 3) < -1.1 && mo - mi > 12) cells.set((x / step | 0) + ',' + (y / step | 0), [x, y]);
+    }
+    const patches = [], seen = new Set();
+    for (const [k] of cells) {
+      if (seen.has(k)) continue; const st = [k]; seen.add(k); let sx = 0, sy = 0, c = 0, minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
+      while (st.length) {
+        const q = st.pop(), [x, y] = cells.get(q); sx += x; sy += y; c++;
+        minx = Math.min(minx, x); maxx = Math.max(maxx, x); miny = Math.min(miny, y); maxy = Math.max(maxy, y);
+        const [gx, gy] = q.split(',').map(Number);
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const kk = (gx + dx) + ',' + (gy + dy); if (cells.has(kk) && !seen.has(kk)) { seen.add(kk); st.push(kk); } }
+      }
+      if (c < 2) continue;
+      patches.push({ x: sx / c, y: sy / c, r: rb + Math.max(maxx - minx, maxy - miny) / 2 });
+    }
+    // 3. candidate puncture sites
+    const h = Math.max(4, Math.round(W * .045)), cands = [], sig = [1.2, 2, 3.2].map(v => v * W / 256);
+    for (const sg of segs) {
+      const P = sg.path, n = P.length; if (sg.len < 2 * h + 4) continue;
+      const mA = sg.a ? Math.round(W * .06) : Math.round(W * .02), mB = sg.b ? Math.round(W * .06) : Math.round(W * .02);
+      let best = null;
+      for (let c = Math.max(h, mA); c < n - Math.max(h, mB); c += 2) {
+        const i0 = P[c - h], i1 = P[c + h], x = P[c] % W, y = (P[c] / W) | 0;
+        const dx = i1 % W - i0 % W, dy = ((i1 / W) | 0) - ((i0 / W) | 0);
+        const straight = Math.hypot(dx, dy) / Math.max(1e-6, sg.cl[c + h] - sg.cl[c - h]);
+        let wsum = 0, csum = 0; for (let k = c - h; k <= c + h; k++) { wsum += Math.max(widthAt(P[k]), 2.2 * sig[E.sc[P[k]]]); csum += E.vs[P[k]]; }
+        const width = wsum / (2 * h + 1), contrast = csum / (2 * h + 1) / Math.max(1e-6, E.ref);
+        const edge = sstep(.05, .14, Math.min(x / W, 1 - x / W, y / H, 1 - y / H));
+        let dF = 1e9; for (const nd of forks) dF = Math.min(dF, Math.hypot(nd.x - x, nd.y - y));
+        let pen = 1; for (const pt of patches) pen *= sstep(pt.r, pt.r + W * .06, Math.hypot(pt.x - x, pt.y - y));
+        const score = sstep(.82, .97, straight) * sstep(W * .008, W * .02, width) * sstep(.55, 1.1, contrast) * edge
+          * sstep(W * .035, W * .09, dF) * pen * (.55 + .45 * sstep(4 * h, 12 * h, sg.len));
+        if (!best || score > best.score) best = { x, y, angle: Math.atan2(dy, dx), width, straight, contrast, score };
+      }
+      if (best && best.score > .12) cands.push(best);
+    }
+    cands.sort((a, b) => b.score - a.score);
+    const sites = [];
+    for (const c of cands) {
+      if (sites.length >= 3) break;
+      if (sites.some(s => Math.hypot((s.x - c.x) / W, (s.y - c.y) / W) < .13)) continue;
+      sites.push(c);
+    }
+    if (E.conf < 35) sites.length = 0;   // never suggest a site from an unreliable image
+    // 5. attention flags
+    const flags = [], wl = w => w < W * .013 ? 'Narrow' : w < W * .022 ? 'Medium width' : 'Wide';
+    const out = {
+      W, H,
+      sites: sites.map((s, i) => ({
+        x: s.x / W, y: s.y / H, angle: s.angle, score: Math.round(s.score * 100),
+        tags: [wl(s.width), s.straight > .95 ? 'Straight' : 'Slight curve', s.contrast > .95 ? 'Well-defined' : 'Faint — may be deeper', 'Away from forks'],
+        width: s.width / W
+      })),
+      forks: forks.map(n => ({ x: n.x / W, y: n.y / H })),
+      patches: patches.map(p => ({ x: p.x / W, y: p.y / H, r: p.r / W })),
+      flags
+    };
+    if (!sites.length) flags.push({ lvl: 'stop', t: 'No suitable straight vein in view', d: 'Reposition the camera, apply a tourniquet, warm or lower the limb, or assess another site.' });
+    else {
+      const s = sites[0];
+      if (s.width < W * .013) flags.push({ lvl: 'warn', t: 'Veins look narrow', d: 'Consider a tourniquet, warmth, or a smaller-gauge needle per your protocol.' });
+      if (s.contrast < .75) flags.push({ lvl: 'warn', t: 'Best vein is faint', d: 'It may be deep or poorly filled. Palpate to confirm depth before puncture.' });
+      if (s.straight < .93) flags.push({ lvl: 'info', t: 'Vein curves near the site', d: 'Anchor the skin firmly below the site so the vein does not roll.' });
+    }
+    if (patches.length) flags.push({ lvl: 'warn', t: `${patches.length} dark area${patches.length > 1 ? 's' : ''} marked — avoid`, d: 'May be bruising/haematoma, scar, tattoo or mole. Do not puncture through or next to it.' });
+    if (forks.length) flags.push({ lvl: 'info', t: `${forks.length} vein fork${forks.length > 1 ? 's' : ''} marked`, d: 'Avoid puncturing right at a fork — valves are common there and the vein can roll.' });
+    if (E.conf < 50) flags.push({ lvl: 'warn', t: 'Low detection confidence', d: 'Do not rely on the overlay. Confirm the vein by palpation.' });
+    if (sites.length && !flags.some(f => f.lvl === 'warn' || f.lvl === 'stop'))
+      flags.unshift({ lvl: 'ok', t: 'Site 1 looks suitable', d: 'Straight, well-defined segment away from forks and dark areas. Confirm by palpation.' });
+    flags.push({ lvl: 'info', t: 'Check for arteries', d: 'The camera cannot tell veins from arteries. Palpate — never puncture a vessel with a pulse.' });
+    return out;
+  }
+}
+const CHECKLIST = [
+  'Patient identity confirmed (two identifiers)',
+  'Arm is suitable — no IV infusion, fistula/graft, lymphoedema, mastectomy side, injury or infection',
+  'Site palpated: vein feels soft and bouncy, with no pulse',
+  'Tourniquet 7–10 cm above the site (release within 1 minute)',
+  'Site cleaned and allowed to dry',
+  'Skin anchored below the site; needle bevel up at 15–30°, along the vein, toward the heart'
+];
+const HAND_VEC = { bottom: [0, -1], top: [0, 1], left: [1, 0], right: [-1, 0] };
+function drawGuides(ctx, a, w, h, o) {
+  if (!a) return;
+  const R = Math.max(10, w / 22), lw = Math.max(2, w / 170), fs = Math.round(R * .8);
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (o.avoid) {
+    for (const p of a.patches) {
+      const x = p.x * w, y = p.y * h, r = p.r * w;
+      ctx.setLineDash([lw * 3, lw * 2]); ctx.lineWidth = lw; ctx.strokeStyle = '#ffc24b'; ctx.fillStyle = 'rgba(255,194,75,.12)';
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
+      badge(ctx, x + r * .7, y - r * .7, R * .45, '#ffc24b', '!', fs * .8);
+    }
+    for (const n of a.forks) {
+      const x = n.x * w, y = n.y * h, s = R * .38;
+      ctx.lineWidth = lw; ctx.strokeStyle = '#ffc24b'; ctx.fillStyle = 'rgba(30,20,0,.55)';
+      ctx.beginPath(); ctx.moveTo(x, y - s); ctx.lineTo(x + s, y); ctx.lineTo(x, y + s); ctx.lineTo(x - s, y); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+  }
+  if (o.sites) {
+    const hv = HAND_VEC[o.hand];
+    for (let i = a.sites.length - 1; i >= 0; i--) {
+      const s = a.sites[i], x = s.x * w, y = s.y * h, best = i === 0, r = best ? R : R * .72;
+      let dx = Math.cos(s.angle), dy = Math.sin(s.angle);
+      if (best) {
+        const L = R * 3.2;
+        ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 6; ctx.strokeStyle = '#fff'; ctx.lineWidth = lw;
+        if (hv) {
+          if (dx * hv[0] + dy * hv[1] < 0) { dx = -dx; dy = -dy; }
+          const sx = x - dx * (L + r), sy = y - dy * (L + r), ex = x - dx * (r * 1.15), ey = y - dy * (r * 1.15);
+          ctx.setLineDash([lw * 2.5, lw * 1.8]); ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke(); ctx.setLineDash([]);
+          const ah = R * .5, an = Math.atan2(dy, dx);
+          ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(ex, ey);
+          ctx.lineTo(ex - Math.cos(an - .45) * ah, ey - Math.sin(an - .45) * ah); ctx.lineTo(ex - Math.cos(an + .45) * ah, ey - Math.sin(an + .45) * ah); ctx.closePath(); ctx.fill();
+        } else {
+          ctx.setLineDash([lw * 2, lw * 2]); ctx.globalAlpha = .8;
+          ctx.beginPath(); ctx.moveTo(x - dx * (L + r), y - dy * (L + r)); ctx.lineTo(x - dx * r, y - dy * r);
+          ctx.moveTo(x + dx * r, y + dy * r); ctx.lineTo(x + dx * (L + r), y + dy * (L + r)); ctx.stroke();
+        }
+        ctx.restore();
+      }
+      ctx.save(); ctx.shadowColor = best ? 'rgba(124,255,90,.9)' : 'rgba(0,0,0,.6)'; ctx.shadowBlur = best ? 12 : 4;
+      ctx.lineWidth = best ? lw * 1.4 : lw; ctx.strokeStyle = best ? '#fff' : '#43d6c8';
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = best ? '#fff' : '#43d6c8'; ctx.beginPath(); ctx.arc(x, y, r * .22, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      badge(ctx, x + r * .78, y - r * .78, r * .42, best ? '#fff' : '#43d6c8', String(i + 1), fs * (best ? .75 : .6));
+    }
+  }
+  ctx.restore();
+}
+function badge(ctx, x, y, r, bg, txt, fs) {
+  ctx.save(); ctx.fillStyle = bg; ctx.strokeStyle = '#031015'; ctx.lineWidth = Math.max(1.5, r * .18);
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#031015'; ctx.font = `800 ${Math.round(fs)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(txt, x, y + 1); ctx.restore();
+}
+function smoothAna(n, p) {
+  if (!p || !n.sites.length || !p.sites.length) return n;
+  const a = n.sites[0], b = p.sites[0];
+  if (Math.hypot(a.x - b.x, a.y - b.y) < .07) { a.x = b.x * .6 + a.x * .4; a.y = b.y * .6 + a.y * .4; }
+  return n;
+}
+const guideOpts = () => ({ sites: settings.reticle, avoid: settings.avoid, hand: settings.hand });
+
+/* ------------------------------------------------------------------ demo source (synthetic forearm) */
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+class DemoSource {
+  constructor() { this.W = 540; this.H = 720; this.c = mkCanvas(this.W, this.H); this.ctx = this.c.getContext('2d'); this.base = this.build(); this.t0 = performance.now(); }
+  build() {
+    const W = this.W, H = this.H, rnd = rng(7), b = mkCanvas(W, H), x = b.getContext('2d');
+    let g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#2c3238'); g.addColorStop(1, '#12161a');
+    x.fillStyle = g; x.fillRect(0, 0, W, H);
+    const arm = mkCanvas(W, H), a = arm.getContext('2d');
+    a.lineCap = 'round'; a.strokeStyle = '#fff'; a.lineWidth = 310;
+    a.beginPath(); a.moveTo(170, H + 140); a.quadraticCurveTo(250, 360, 420, -140); a.stroke();
+    const skin = mkCanvas(W, H), s = skin.getContext('2d');
+    g = s.createLinearGradient(40, 280, 500, 430);
+    [['0', '#94634b'], ['.22', '#c48a6b'], ['.5', '#dba486'], ['.78', '#c68a6a'], ['1', '#8f5f48']].forEach(([o, c]) => g.addColorStop(+o, c));
+    s.fillStyle = g; s.fillRect(0, 0, W, H);
+    const vc = mkCanvas(W, H), v = vc.getContext('2d');
+    v.fillStyle = '#fff'; v.fillRect(0, 0, W, H);
+    v.lineCap = 'round'; v.lineJoin = 'round'; v.strokeStyle = 'rgb(176,170,200)';
+    const stroke = pts => { v.beginPath(); v.moveTo(...pts[0]); for (let i = 1; i < pts.length - 1; i++) { const m = [(pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2]; v.quadraticCurveTo(pts[i][0], pts[i][1], m[0], m[1]); } v.lineTo(...pts[pts.length - 1]); v.stroke(); };
+    const mains = [];
+    for (let k = 0; k < 3; k++) {
+      const pts = [], x0 = 95 + k * 90, x1 = 300 + k * 70;
+      for (let i = 0; i <= 24; i++) { const t = i / 24; pts.push([x0 + (x1 - x0) * t + Math.sin(t * 6 + k * 2) * 18 + (rnd() - .5) * 6, H + 30 - (H + 90) * t]); }
+      mains.push(pts); v.lineWidth = 12 - k * 2.5; stroke(pts);
+    }
+    for (let n = 0; n < 8; n++) {
+      const k = n % 2, A = mains[k], B = mains[k + 1], i = 3 + Math.floor(rnd() * 16), j = Math.min(24, i + 2 + Math.floor(rnd() * 4));
+      const p = A[i], q = B[j]; v.lineWidth = 3.5 + rnd() * 3;
+      v.beginPath(); v.moveTo(...p); v.quadraticCurveTo((p[0] + q[0]) / 2 + (rnd() - .5) * 50, (p[1] + q[1]) / 2, q[0], q[1]); v.stroke();
+    }
+    for (let n = 0; n < 6; n++) {
+      const A = mains[n % 3], p = A[2 + Math.floor(rnd() * 20)], ang = (rnd() - .5) * 2.2, len = 40 + rnd() * 60;
+      v.lineWidth = 2.5 + rnd() * 2; v.beginPath(); v.moveTo(...p);
+      v.quadraticCurveTo(p[0] + Math.cos(ang) * len * .5 + 10, p[1] - 20, p[0] + Math.cos(ang) * len, p[1] - Math.abs(Math.sin(ang)) * len - 10); v.stroke();
+    }
+    s.save(); s.globalCompositeOperation = 'multiply'; if ('filter' in s) s.filter = 'blur(3px)'; s.drawImage(vc, 0, 0); s.restore();
+    // a bruise, so the 'avoid' detection can be seen in the demo
+    const bg = s.createRadialGradient(345, 470, 4, 345, 470, 46);
+    bg.addColorStop(0, 'rgb(175,140,185)'); bg.addColorStop(.6, 'rgb(205,180,205)'); bg.addColorStop(1, 'rgba(255,255,255,0)');
+    s.save(); s.globalCompositeOperation = 'multiply'; s.fillStyle = bg; s.beginPath(); s.ellipse(345, 470, 46, 38, .4, 0, Math.PI * 2); s.fill(); s.restore();
+    s.save(); s.globalCompositeOperation = 'destination-in'; if ('filter' in s) s.filter = 'blur(8px)'; s.drawImage(arm, 0, 0); s.restore();
+    x.drawImage(skin, 0, 0);
+    const id = x.getImageData(0, 0, W, H), dd = id.data;
+    for (let i = 0; i < dd.length; i += 4) { const n = (rnd() - .5) * 12; dd[i] += n; dd[i + 1] += n; dd[i + 2] += n; }
+    x.putImageData(id, 0, 0);
+    return b;
+  }
+  frame() {
+    const t = (performance.now() - this.t0) / 1000, { W, H, ctx } = this;
+    ctx.save(); ctx.translate(W / 2 + Math.sin(t * .8) * 6, H / 2 + Math.cos(t * .6) * 5); ctx.rotate(Math.sin(t * .5) * .012);
+    ctx.drawImage(this.base, -W / 2 - 12, -H / 2 - 12, W + 24, H + 24); ctx.restore();
+    return this.c;
+  }
+}
+
+/* ------------------------------------------------------------------ app state */
+const engine = new VeinEngine();
+const analyzer = new SiteAnalyzer();
+const view = $('#view'), vctx = view.getContext('2d');
+const procC = mkCanvas(2, 2), pctx = procC.getContext('2d', { willReadFrequently: true });
+const ovC = mkCanvas(2, 2), enC = mkCanvas(2, 2), ectx = enC.getContext('2d');
+const video = $('#video');
+const S = {
+  tab: 'scan', srcType: null, stream: null, track: null, torch: false, demo: null, img: null,
+  frozen: false, last: null, lastProc: 0, fps: 0, locked: false, scan: null, pinMode: false, hideTarget: false, ana: null, nFrame: 0,
+  deferredInstall: null
+};
+const PROC_W = { fast: 192, balanced: 256, high: 320 };
+
+function toast(msg, ms = 2200) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('on');
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on'), ms);
+}
+const buzz = p => settings.haptics && navigator.vibrate && navigator.vibrate(p);
+
+/* ------------------------------------------------------------------ sources */
+async function stopCamera() {
+  if (S.stream) S.stream.getTracks().forEach(t => t.stop());
+  S.stream = null; S.track = null; S.torch = false; video.srcObject = null; updateTorchBtn();
+}
+function showFallback(msg) { $('#fallbackMsg').textContent = msg; $('#fallback').classList.add('on'); }
+function hideFallback() { $('#fallback').classList.remove('on'); }
+async function useCamera() {
+  await stopCamera(); setSrcUI('camera'); S.srcType = 'camera'; engine.reset(); hideFallback();
+  if (!navigator.mediaDevices?.getUserMedia) { showFallback('Camera access needs a secure connection (https) and a supported browser. You can try the demo or analyse a photo.'); return; }
+  try {
+    S.stream = await navigator.mediaDevices.getUserMedia({
+      audio: false, video: { facingMode: { ideal: settings.facing }, width: { ideal: 1280 }, height: { ideal: 960 } }
+    });
+    if (S.srcType !== 'camera' || S.tab !== 'scan' || S.locked) { stopCamera(); return; }
+    video.srcObject = S.stream; await video.play().catch(() => {});
+    S.track = S.stream.getVideoTracks()[0];
+    $('#srcChip').textContent = settings.mode === 'nir' ? 'NIR · Camera' : 'Camera';
+    updateTorchBtn();
+  } catch (e) {
+    const denied = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
+    showFallback(denied ? 'Camera permission was denied. Allow camera access in your browser settings, or try the demo.' : 'No camera found or it is in use by another app.');
+  }
+}
+function useDemo() {
+  stopCamera(); hideFallback(); setSrcUI('demo'); S.srcType = 'demo'; engine.reset();
+  S.demo ||= new DemoSource(); $('#srcChip').textContent = 'Demo';
+}
+function pickPhoto() { $('#fileIn').value = ''; $('#fileIn').click(); }
+$('#fileIn').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const img = new Image(); img.src = URL.createObjectURL(f);
+  try { await img.decode(); } catch { toast('Could not open that image'); return; }
+  stopCamera(); hideFallback(); setSrcUI('image'); S.srcType = 'image'; S.img = img; engine.reset();
+  $('#srcChip').textContent = 'Photo'; if (S.frozen) toggleFreeze();
+});
+function setSrcUI(t) { $$('#srcSeg button').forEach(b => b.classList.toggle('on', b.dataset.src === t)); }
+function currentFrame() {
+  if (S.srcType === 'camera' && video.readyState >= 2 && video.videoWidth) return { el: video, w: video.videoWidth, h: video.videoHeight };
+  if (S.srcType === 'demo' && S.demo) return { el: S.demo.frame(), w: S.demo.W, h: S.demo.H };
+  if (S.srcType === 'image' && S.img) return { el: S.img, w: S.img.naturalWidth, h: S.img.naturalHeight };
+  return null;
+}
+function updateTorchBtn() {
+  const caps = S.track?.getCapabilities?.() || {};
+  $('#torchBtn').disabled = !caps.torch; $('#torchBtn').classList.toggle('on', S.torch);
+  $('#flipBtn').disabled = S.srcType !== 'camera';
+}
+
+/* ------------------------------------------------------------------ live loop */
+function coverCrop(sw, sh, aspect) {
+  if (sw / sh > aspect) { const w = sh * aspect; return { x: (sw - w) / 2, y: 0, w, h: sh }; }
+  const h = sw / aspect; return { x: 0, y: (sh - h) / 2, w: sw, h };
+}
+function resizeView() {
+  const r = $('#viewport').getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+  const w = Math.max(2, Math.round(r.width * dpr)), h = Math.max(2, Math.round(r.height * dpr));
+  if (view.width !== w || view.height !== h) { view.width = w; view.height = h; return true; }
+  return false;
+}
+function drawLive(src, crop) {
+  const cw = view.width, ch = view.height;
+  vctx.imageSmoothingEnabled = true;
+  if (settings.view === 'raw') vctx.drawImage(src.el, crop.x, crop.y, crop.w, crop.h, 0, 0, cw, ch);
+  else {
+    engine.enhancedInto(ectx);
+    if (settings.view === 'enhanced') vctx.drawImage(enC, 0, 0, cw, ch);
+    else { vctx.fillStyle = '#03070a'; vctx.fillRect(0, 0, cw, ch); vctx.globalAlpha = .18; vctx.drawImage(enC, 0, 0, cw, ch); vctx.globalAlpha = 1; }
+  }
+  paintMask(engine.alpha, engine.W, engine.H, settings.color, ovC);
+  compositeOverlay(vctx, ovC, 0, 0, cw, ch, settings.view === 'map' ? 1 : settings.opacity, settings.glow);
+  drawGuides(vctx, S.ana, cw, ch, guideOpts());
+}
+function frame(ts) {
+  requestAnimationFrame(frame);
+  if (S.tab !== 'scan' || S.locked || S.frozen || document.hidden) return;
+  if (ts - S.lastProc < 1000 / 24) return;
+  const src = currentFrame(); if (!src) return;
+  const dt = ts - S.lastProc; S.lastProc = ts;
+  if (resizeView()) engine.reset();
+  const t = performance.now();
+  const crop = coverCrop(src.w, src.h, view.width / view.height);
+  const PW = PROC_W[settings.quality] || 256, PH = Math.max(8, Math.round(PW * view.height / view.width));
+  if (procC.width !== PW || procC.height !== PH) { procC.width = PW; procC.height = PH; enC.width = PW; enC.height = PH; }
+  pctx.drawImage(src.el, crop.x, crop.y, crop.w, crop.h, 0, 0, PW, PH);
+  engine.ensure(PW, PH);
+  if (engine.first) S.ana = null;
+  const r = engine.process(pctx.getImageData(0, 0, PW, PH), settings);
+  if (++S.nFrame % 4 === 0 || !S.ana) S.ana = smoothAna(analyzer.run(engine), S.ana);
+  S.last = { src, crop, r };
+  drawLive(src, crop);
+  S.fps = S.fps * .9 + (1000 / Math.max(1, dt)) * .1;
+  updateHUD(r, performance.now() - t);
+}
+function updateHUD(r) {
+  const q = r.quality, cls = q >= .7 ? 'good' : q >= .45 ? 'fair' : 'poor';
+  const chip = $('#qualityChip'); chip.className = 'chip quality ' + cls;
+  $('#qualityText').textContent = 'Scan Quality: ' + (cls === 'good' ? 'Good' : cls === 'fair' ? 'Fair' : 'Poor');
+  const c = Math.round(r.conf);
+  $('#confPct').textContent = c + '%'; $('#confBar').style.width = c + '%';
+  $('#confLabel').textContent = c >= 70 ? 'High' : c >= 45 ? 'Medium' : 'Low';
+  $('#metaL').textContent = 'Vessel size: ' + (r.size || '—');
+  $('#metaR').textContent = `${settings.mode === 'nir' ? 'NIR' : 'Visible'} · ${Math.round(S.fps)} fps`;
+  updateAttention(r);
+  const h = $('#hint'); const msg = settings.hints && settings.view !== 'map' ? r.issue : null;
+  if (msg) h.textContent = msg; h.classList.toggle('on', !!msg);
+}
+requestAnimationFrame(frame);
+const LVL_ICON = { ok: '✓', info: 'i', warn: '!', stop: '✕' }, LVL_RANK = { stop: 0, warn: 1, ok: 2, info: 3 };
+function liveFlags(r) {
+  const f = S.ana ? [...S.ana.flags] : [];
+  if (r && r.issue) f.unshift({ lvl: 'warn', t: r.issue, d: 'Image quality affects what can be detected.' });
+  return f.sort((a, b) => LVL_RANK[a.lvl] - LVL_RANK[b.lvl]);
+}
+function updateAttention(r) {
+  const f = liveFlags(r), top = f[0]; if (!top) return;
+  const n = f.filter(x => x.lvl === 'warn' || x.lvl === 'stop').length;
+  $('#attnIcon').className = 'ic ' + top.lvl; $('#attnIcon').textContent = LVL_ICON[top.lvl];
+  $('#attnText').textContent = top.t; $('#attnCount').textContent = n > 1 ? n : '';
+}
+const flagHTML = f => f.map(x => `<div class="flag"><span class="ic ${x.lvl}">${LVL_ICON[x.lvl]}</span><div><div class="t">${esc(x.t)}</div><div class="d">${esc(x.d)}</div></div></div>`).join('');
+const siteHTML = (sites, hand) => sites.length ? sites.map((s, i) => `<div class="sitec ${i ? '' : 'best'}"><span class="n" style="${i ? 'background:#43d6c8' : ''}">${i + 1}</span><div>
+  <div class="t">${i ? 'Alternative site' : 'Suggested site'} · score ${s.score}</div>
+  <div class="d">${i ? 'Use if site 1 is unsuitable on palpation.' : (HAND_VEC[hand] ? 'Insert along the vein in the direction of the arrow (toward the heart), at 15–30°.' : 'Insert along the vein, toward the heart, at 15–30°. Set the hand side to show an arrow.')}</div>
+  <div class="tags">${s.tags.map(t => `<span>${esc(t)}</span>`).join('')}</div></div></div>`).join('')
+  : '<div class="flag"><span class="ic stop">✕</span><div><div class="t">No site suggested</div><div class="d">No straight, well-defined vein segment was found in this image.</div></div></div>';
+const checkHTML = (checked = []) => CHECKLIST.map((c, i) => `<label class="ck"><input type="checkbox" data-ck="${i}" ${checked.includes(i) ? 'checked' : ''}><span>${esc(c)}</span></label>`).join('');
+const HAND_LABEL = { none: 'Hand side: tap to set', bottom: '✋ Hand: bottom', top: '✋ Hand: top', left: '✋ Hand: left', right: '✋ Hand: right' };
+function syncHandChip() { $('#handChip').textContent = HAND_LABEL[settings.hand]; $('#handChip').style.display = settings.reticle ? '' : 'none'; }
+$('#handChip').onclick = () => {
+  const order = ['none', 'bottom', 'top', 'left', 'right'];
+  settings.hand = order[(order.indexOf(settings.hand) + 1) % order.length]; saveSettings(); syncSettingsUI();
+  if (S.frozen && S.last) drawLive(S.last.src, S.last.crop);
+};
+$('#attnBtn').onclick = () => {
+  const f = liveFlags(S.last && S.last.r);
+  openModal(`<h3>Puncture guidance</h3>
+    <div class="legend"><span><i style="background:#fff"></i>Suggested site</span><span><i style="background:#43d6c8"></i>Alternative</span><span><i style="background:#ffc24b"></i>Avoid</span></div>
+    <h2>Suggested sites</h2>${siteHTML(S.ana ? S.ana.sites : [], settings.hand)}
+    <h2>Needs attention</h2>${flagHTML(f)}
+    <h2>Before you puncture</h2><div class="group" style="padding:4px 10px">${checkHTML()}</div>
+    <p class="disc">Suggestions are image-based estimates. The clinician decides the site after palpation.</p>
+    <button class="btn primary block" id="mClose" style="margin-top:10px">Close</button>`);
+  $('#mClose').onclick = closeModal;
+};
+
+/* ------------------------------------------------------------------ live controls */
+$('#srcSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (S.frozen) toggleFreeze();
+  if (b.dataset.src === 'camera') useCamera(); else if (b.dataset.src === 'demo') useDemo(); else pickPhoto();
+});
+$('#fbRetry').onclick = useCamera; $('#fbDemo').onclick = useDemo; $('#fbPhoto').onclick = pickPhoto;
+$('#viewSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  settings.view = b.dataset.view; saveSettings(); syncViewSeg();
+  if (S.frozen && S.last) drawLive(S.last.src, S.last.crop);
+});
+function syncViewSeg() { $$('#viewSeg button').forEach(b => b.classList.toggle('on', b.dataset.view === settings.view)); }
+$('#quickSens').addEventListener('input', e => { settings.sensitivity = +e.target.value; saveSettings(); syncSettingsUI(); });
+$('#flipBtn').onclick = () => { settings.facing = settings.facing === 'environment' ? 'user' : 'environment'; saveSettings(); syncSettingsUI(); useCamera(); };
+$('#torchBtn').onclick = async () => {
+  if (!S.track) return;
+  try { S.torch = !S.torch; await S.track.applyConstraints({ advanced: [{ torch: S.torch }] }); }
+  catch { S.torch = false; toast('Light not supported on this camera'); }
+  updateTorchBtn();
+};
+$('#reticleBtn').onclick = () => { settings.reticle = !settings.reticle; saveSettings(); syncSettingsUI(); toast('Puncture guide ' + (settings.reticle ? 'on' : 'off')); if (S.frozen && S.last) drawLive(S.last.src, S.last.crop); };
+function toggleFreeze() {
+  if (!S.frozen && !S.last) return;
+  S.frozen = !S.frozen;
+  if (S.frozen) {
+    // snapshot the exact frame so capture & redraws use what's on screen
+    const { src, crop } = S.last, c = mkCanvas(Math.round(crop.w), Math.round(crop.h));
+    c.getContext('2d').drawImage(src.el, crop.x, crop.y, crop.w, crop.h, 0, 0, c.width, c.height);
+    S.last = { ...S.last, src: { el: c, w: c.width, h: c.height }, crop: { x: 0, y: 0, w: c.width, h: c.height } };
+  }
+  $('#viewport').classList.toggle('frozen', S.frozen); $('#freezeBtn').classList.toggle('on', S.frozen);
+  buzz(15);
+}
+$('#freezeBtn').onclick = toggleFreeze;
+$('#captureBtn').onclick = capture;
+
+async function capture() {
+  if (!S.last) { toast('No image yet — start the camera, demo or a photo'); return; }
+  const { src, crop, r } = S.last;
+  const outW = 720, outH = Math.round(outW * crop.h / crop.w);
+  const c = mkCanvas(outW, outH); c.getContext('2d').drawImage(src.el, crop.x, crop.y, crop.w, crop.h, 0, 0, outW, outH);
+  const image = c.toDataURL('image/jpeg', .9);
+  const analysis = analyzer.run(engine);
+  const e = mkCanvas(engine.W, engine.H); engine.enhancedInto(e.getContext('2d'));
+  const m = mkCanvas(engine.W, engine.H); paintMask(engine.alpha, engine.W, engine.H, '#ffffff', m);
+  const th = mkCanvas(160, Math.round(160 * outH / outW)), tctx = th.getContext('2d');
+  tctx.drawImage(c, 0, 0, th.width, th.height);
+  const tov = mkCanvas(engine.W, engine.H); paintMask(engine.alpha, engine.W, engine.H, settings.color, tov);
+  compositeOverlay(tctx, tov, 0, 0, th.width, th.height, settings.opacity, false);
+  drawGuides(tctx, analysis, th.width, th.height, guideOpts());
+  const scan = {
+    analysis, checks: [],
+    id: uid(), createdAt: Date.now(), image, enhanced: e.toDataURL('image/png'), overlay: m.toDataURL('image/png'),
+    thumb: th.toDataURL('image/jpeg', .8), w: outW, h: outH,
+    quality: Math.round(r.quality * 100), confidence: Math.round(r.conf), size: r.size || null,
+    target: r.target.found ? { x: r.target.x, y: r.target.y } : null,
+    mode: settings.mode, source: S.srcType, ref: '', site: '', notes: '', pins: []
+  };
+  try { await DB.put(scan); } catch { toast('Could not save — storage full?'); return; }
+  const f = $('#flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
+  buzz([20, 40, 20]); toast('Scan captured & saved on device');
+  openScan(scan);
+}
+
+/* ------------------------------------------------------------------ vascular map review */
+const mapC = $('#mapCanvas'), mctx = mapC.getContext('2d');
+const M = { imgs: null, layer: 'raw', opacity: .85, split: 1 };
+const loadImg = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+async function openScan(scan) {
+  S.scan = scan; S.pinMode = false; S.hideTarget = false;
+  const [image, enhanced, overlay] = await Promise.all([loadImg(scan.image), loadImg(scan.enhanced), loadImg(scan.overlay)]);
+  M.imgs = { image, enhanced, overlay }; M.opacity = settings.opacity; M.split = 1;
+  $('#mapOpacity').value = M.opacity; $('#mapSplit').value = 1;
+  $('#fRef').value = scan.ref || ''; $('#fSite').value = scan.site || ''; $('#fNotes').value = scan.notes || '';
+  $('#mConf').textContent = scan.confidence + '%'; $('#mQual').textContent = scan.quality + '%'; $('#mSize').textContent = scan.size || '—';
+  $('#mDate').textContent = `Captured ${fmtDate(scan.createdAt)} · ${scan.mode === 'nir' ? 'NIR' : 'Visible light'} · source: ${scan.source}`;
+  $('#toggleTargetBtn').disabled = !scan.target && !scan.analysis;
+  scan.checks ||= [];
+  if (scan.analysis) {
+    $('#siteList').innerHTML = siteHTML(scan.analysis.sites, settings.hand);
+    $('#flagList').innerHTML = flagHTML([...scan.analysis.flags].sort((a, b) => LVL_RANK[a.lvl] - LVL_RANK[b.lvl]));
+  } else { $('#siteList').innerHTML = '<p class="lbl">Not available for scans made with an older version.</p>'; $('#flagList').innerHTML = ''; }
+  $('#checkList').innerHTML = checkHTML(scan.checks);
+  syncPinUI(); go('map');
+}
+function tinted(color) {
+  const o = M.imgs.overlay, c = mkCanvas(o.width, o.height), x = c.getContext('2d');
+  x.drawImage(o, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, c.width, c.height);
+  return c;
+}
+function renderScan(ctx, w, h, opts = {}) {
+  const { image, enhanced } = M.imgs, layer = opts.layer || M.layer, split = opts.split ?? M.split;
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  if (layer === 'raw') ctx.drawImage(image, 0, 0, w, h);
+  else if (layer === 'enhanced') ctx.drawImage(enhanced, 0, 0, w, h);
+  else { ctx.fillStyle = '#03070a'; ctx.fillRect(0, 0, w, h); ctx.globalAlpha = .18; ctx.drawImage(enhanced, 0, 0, w, h); ctx.globalAlpha = 1; }
+  const sx = Math.round(w * (1 - split));
+  if (split > 0) {
+    ctx.save(); ctx.beginPath(); ctx.rect(sx, 0, w - sx, h); ctx.clip();
+    compositeOverlay(ctx, tinted(settings.color), 0, 0, w, h, layer === 'map' ? 1 : M.opacity, settings.glow);
+    ctx.restore();
+  }
+  if (split > 0 && split < 1) {
+    ctx.fillStyle = '#fff'; ctx.fillRect(sx - 1, 0, 2, h);
+    ctx.font = `600 ${Math.round(w / 32)}px system-ui`; ctx.fillStyle = 'rgba(255,255,255,.85)';
+    ctx.fillText('BEFORE', 10, h - 12); const tw = ctx.measureText('AFTER').width; ctx.fillText('AFTER', w - tw - 10, h - 12);
+  }
+  const R = Math.max(10, w / 26);
+  if (S.scan.analysis && !S.hideTarget) drawGuides(ctx, S.scan.analysis, w, h, { sites: true, avoid: true, hand: settings.hand });
+  else if (S.scan.target && !S.hideTarget) {
+    const tx = S.scan.target.x * w, ty = S.scan.target.y * h;
+    ctx.save(); ctx.shadowColor = 'rgba(124,255,90,.8)'; ctx.shadowBlur = 10; ctx.lineWidth = Math.max(2, w / 200); ctx.strokeStyle = '#fff';
+    ctx.beginPath(); ctx.arc(tx, ty, R, 0, Math.PI * 2); ctx.stroke(); ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(tx, ty, R * .3, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  }
+  S.scan.pins.forEach((p, i) => {
+    const px = p.x * w, py = p.y * h, r = R * .7;
+    ctx.save(); ctx.fillStyle = '#43d6c8'; ctx.strokeStyle = '#02201d'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#02201d'; ctx.font = `700 ${Math.round(r * 1.1)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(i + 1), px, py + 1); ctx.restore();
+  });
+}
+function drawMap() {
+  if (!S.scan || !M.imgs || S.tab !== 'map') return;
+  const wrap = $('#mapWrap'), dpr = Math.min(2, devicePixelRatio || 1), cssW = wrap.clientWidth;
+  const cssH = Math.min(cssW * S.scan.h / S.scan.w, window.innerHeight * .62);
+  const cssW2 = cssH * S.scan.w / S.scan.h;
+  mapC.style.width = cssW2 + 'px'; mapC.style.height = cssH + 'px'; mapC.style.margin = '0 auto';
+  mapC.width = Math.round(cssW2 * dpr); mapC.height = Math.round(cssH * dpr);
+  renderScan(mctx, mapC.width, mapC.height);
+}
+$('#mapLayerSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; M.layer = b.dataset.layer;
+  $$('#mapLayerSeg button').forEach(x => x.classList.toggle('on', x === b)); drawMap();
+});
+$('#mapOpacity').addEventListener('input', e => { M.opacity = +e.target.value; drawMap(); });
+$('#mapSplit').addEventListener('input', e => { M.split = +e.target.value; drawMap(); });
+$('#pinModeBtn').onclick = () => { S.pinMode = !S.pinMode; syncPinUI(); if (S.pinMode) toast('Tap the image to place a marker'); };
+$('#toggleTargetBtn').onclick = () => { S.hideTarget = !S.hideTarget; syncPinUI(); drawMap(); };
+mapC.addEventListener('click', e => {
+  if (!S.pinMode || !S.scan) return;
+  const r = mapC.getBoundingClientRect();
+  S.scan.pins.push({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, label: '' });
+  buzz(10); syncPinUI(); drawMap(); persistScan(true);
+});
+function syncPinUI() {
+  $('#mapWrap').classList.toggle('pinmode', S.pinMode);
+  $('#pinModeBtn span').textContent = S.pinMode ? 'Done placing' : 'Add marker';
+  $('#pinModeBtn').classList.toggle('primary', S.pinMode);
+  $('#toggleTargetBtn').textContent = 'Guides: ' + (S.scan?.target || S.scan?.analysis ? (S.hideTarget ? 'Off' : 'On') : 'n/a');
+  const list = $('#pinList'); list.innerHTML = '';
+  (S.scan?.pins || []).forEach((p, i) => {
+    const el = document.createElement('div'); el.className = 'pin';
+    el.innerHTML = `<b>${i + 1}</b><span>${esc(p.label || 'Marker')}</span><button title="Rename" data-ren="${i}">✎</button><button title="Remove" data-del="${i}">×</button>`;
+    list.appendChild(el);
+  });
+}
+$('#pinList').addEventListener('click', async e => {
+  const d = e.target.dataset;
+  if (d.del != null) { S.scan.pins.splice(+d.del, 1); syncPinUI(); drawMap(); persistScan(true); }
+  if (d.ren != null) {
+    const v = await promptDialog('Marker label', S.scan.pins[+d.ren].label || '', 'e.g. Preferred site, attempt 1');
+    if (v != null) { S.scan.pins[+d.ren].label = v.slice(0, 40); syncPinUI(); persistScan(true); }
+  }
+});
+async function persistScan(quiet) {
+  if (!S.scan) return;
+  S.scan.ref = $('#fRef').value.trim(); S.scan.site = $('#fSite').value; S.scan.notes = $('#fNotes').value.trim();
+  await DB.put(S.scan); if (!quiet) toast('Saved');
+}
+$('#checkList').addEventListener('change', e => {
+  if (!S.scan || e.target.dataset.ck == null) return;
+  const i = +e.target.dataset.ck; S.scan.checks = S.scan.checks.filter(x => x !== i); if (e.target.checked) S.scan.checks.push(i);
+  persistScan(true);
+});
+$('#saveScanBtn').onclick = () => persistScan(false);
+async function exportCanvas() {
+  const w = S.scan.w, h = S.scan.h, foot = 96, c = mkCanvas(w, h + foot), x = c.getContext('2d');
+  renderScan(x, w, h, { split: 1 });
+  x.fillStyle = '#05090c'; x.fillRect(0, h, w, foot);
+  x.fillStyle = '#43d6c8'; x.font = '700 22px system-ui'; x.fillText('SAKHIVAS MEDICAL · Vascular Map', 18, h + 32);
+  x.fillStyle = '#c9d8dc'; x.font = '16px system-ui';
+  const bits = [fmtDate(S.scan.createdAt), `Confidence ${S.scan.confidence}%`, S.scan.ref && `Ref ${S.scan.ref}`, S.scan.site].filter(Boolean);
+  x.fillText(bits.join('  ·  '), 18, h + 58);
+  x.fillStyle = '#6f878f'; x.font = '13px system-ui'; x.fillText('Visualization aid for professional use only. Confirm with clinical assessment.', 18, h + 82);
+  return c;
+}
+$('#exportBtn').onclick = async () => {
+  const c = await exportCanvas(), a = document.createElement('a');
+  a.href = c.toDataURL('image/png'); a.download = `sakhivas-scan-${new Date(S.scan.createdAt).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.png`;
+  a.click(); toast('Exported');
+};
+$('#shareBtn').onclick = async () => {
+  const c = await exportCanvas();
+  c.toBlob(async b => {
+    const file = new File([b], 'sakhivas-scan.png', { type: 'image/png' });
+    if (navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: 'Sakhivas vascular map' }); } catch {}
+    } else { $('#exportBtn').click(); toast('Sharing not supported here — exported instead'); }
+  }, 'image/png');
+};
+$('#deleteScanBtn').onclick = async () => {
+  if (!await confirmDialog('Delete this scan?', 'This permanently removes the scan from this device.')) return;
+  await DB.del(S.scan.id); S.scan = null; M.imgs = null; toast('Scan deleted'); go('history');
+};
+
+/* ------------------------------------------------------------------ history */
+async function renderHistory() {
+  const q = $('#hSearch').value.trim().toLowerCase();
+  const all = (await DB.all()).sort((a, b) => b.createdAt - a.createdAt);
+  const today = new Date().toDateString();
+  $('#hCount').textContent = all.length;
+  $('#hAvg').textContent = all.length ? Math.round(all.reduce((s, x) => s + x.confidence, 0) / all.length) + '%' : '–';
+  $('#hToday').textContent = all.filter(x => new Date(x.createdAt).toDateString() === today).length;
+  const list = all.filter(s => !q || [s.ref, s.site, s.notes].join(' ').toLowerCase().includes(q));
+  const el = $('#hList');
+  if (!list.length) {
+    el.innerHTML = `<div class="empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg><h3>${all.length ? 'No matches' : 'No scans yet'}</h3><p>${all.length ? 'Try a different search.' : 'Captured scans are stored securely on this device only.'}</p></div>`;
+    return;
+  }
+  el.innerHTML = list.map(s => {
+    const cls = s.confidence >= 70 ? '' : s.confidence >= 45 ? 'fair' : 'poor';
+    return `<div class="hcard" data-id="${s.id}"><img src="${s.thumb}" alt="">
+      <div class="info"><div class="t">${esc(s.ref || 'Unlabelled scan')}${s.site ? ' · ' + esc(s.site) : ''}</div>
+      <div class="s">${fmtDate(s.createdAt)} · ${s.mode === 'nir' ? 'NIR' : 'Visible'}${s.pins.length ? ' · ' + s.pins.length + ' marker' + (s.pins.length > 1 ? 's' : '') : ''}</div>
+      <span class="badge ${cls}">Confidence ${s.confidence}%</span>${s.analysis ? ` <span class="badge ${s.analysis.sites.length ? '' : 'poor'}">${s.analysis.sites.length ? s.analysis.sites.length + ' site' + (s.analysis.sites.length > 1 ? 's' : '') : 'No site'}</span>` : ''}</div>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5b727a" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg></div>`;
+  }).join('');
+}
+$('#hSearch').addEventListener('input', renderHistory);
+$('#hList').addEventListener('click', async e => {
+  const c = e.target.closest('.hcard'); if (!c) return;
+  const s = await DB.get(c.dataset.id); if (s) openScan(s);
+});
+async function applyRetention() {
+  const days = +settings.retention; if (!days) return;
+  const cutoff = Date.now() - days * 864e5, all = await DB.all();
+  for (const s of all) if (s.createdAt < cutoff) await DB.del(s.id);
+}
+
+/* ------------------------------------------------------------------ settings UI */
+function syncSettingsUI() {
+  $$('[data-key]').forEach(el => {
+    const v = settings[el.dataset.key];
+    if (el.type === 'checkbox') el.checked = !!v; else el.value = String(v);
+  });
+  $('#quickSens').value = settings.sensitivity;
+  $('#swatches').innerHTML = COLORS.map(c => `<button style="background:${c}" data-color="${c}" class="${c === settings.color ? 'on' : ''}" aria-label="Colour ${c}"></button>`).join('');
+  $('#pinState').textContent = settings.pinHash ? 'On — PIN required to open' : 'Off';
+  $('#pinBtn').textContent = settings.pinHash ? 'Remove PIN' : 'Set PIN';
+  syncViewSeg(); syncHandChip();
+}
+$('#scr-settings').addEventListener('input', e => {
+  const k = e.target.dataset.key; if (!k) return;
+  const el = e.target;
+  settings[k] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value;
+  saveSettings(); $('#quickSens').value = settings.sensitivity;
+  if (['mode', 'region', 'quality'].includes(k)) engine.reset();
+  if (k === 'mode') $('#srcChip').textContent = S.srcType === 'camera' ? (settings.mode === 'nir' ? 'NIR · Camera' : 'Camera') : $('#srcChip').textContent;
+  if (S.frozen && S.last) drawLive(S.last.src, S.last.crop);
+  if (k === 'retention') applyRetention().then(updateStorageInfo);
+});
+$('#swatches').addEventListener('click', e => { const c = e.target.dataset.color; if (!c) return; settings.color = c; saveSettings(); syncSettingsUI(); });
+$('#clearBtn').onclick = async () => {
+  if (!await confirmDialog('Delete all scans?', 'Every saved scan on this device will be permanently removed.')) return;
+  await DB.clear(); S.scan = null; M.imgs = null; updateStorageInfo(); toast('All scans deleted');
+};
+$('#resetBtn').onclick = async () => {
+  if (!await confirmDialog('Reset settings?', 'Imaging and display settings return to defaults. Your PIN and scans are kept.')) return;
+  const keep = { ack: settings.ack, pinHash: settings.pinHash, pinSalt: settings.pinSalt };
+  Object.assign(settings, DEFAULTS, keep); saveSettings(); syncSettingsUI(); engine.reset(); toast('Settings reset');
+};
+async function updateStorageInfo() {
+  const n = (await DB.all()).length; let extra = '';
+  if (navigator.storage?.estimate) { const e = await navigator.storage.estimate(); extra = ` · ${(e.usage / 1048576).toFixed(1)} MB used`; }
+  $('#storageInfo').textContent = `${n} scan${n === 1 ? '' : 's'} stored${extra}`;
+}
+$('#verInfo').textContent = 'Version ' + VERSION + ' · on-device processing';
+
+/* ------------------------------------------------------------------ PIN security (PBKDF2-SHA256) */
+const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+async function hashPin(pin, salt) {
+  if (crypto.subtle) {
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits']);
+    return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: new TextEncoder().encode(salt), iterations: 150000, hash: 'SHA-256' }, key, 256));
+  }
+  let h = 2166136261; for (const ch of salt + pin) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return 'f' + (h >>> 0).toString(16);
+}
+$('#pinBtn').onclick = async () => {
+  if (settings.pinHash) {
+    const p = await promptDialog('Enter current PIN to remove it', '', '••••', true); if (p == null) return;
+    if (await hashPin(p, settings.pinSalt) !== settings.pinHash) { toast('Incorrect PIN'); return; }
+    settings.pinHash = settings.pinSalt = null; saveSettings(); syncSettingsUI(); toast('PIN removed'); return;
+  }
+  const p1 = await promptDialog('Create a 4–8 digit PIN', '', '••••', true); if (p1 == null) return;
+  if (!/^\d{4,8}$/.test(p1)) { toast('PIN must be 4–8 digits'); return; }
+  const p2 = await promptDialog('Confirm PIN', '', '••••', true); if (p2 == null) return;
+  if (p1 !== p2) { toast('PINs did not match'); return; }
+  settings.pinSalt = uid(); settings.pinHash = await hashPin(p1, settings.pinSalt); saveSettings(); syncSettingsUI(); toast('PIN lock enabled');
+};
+const L = { entry: '', fails: 0, until: 0 };
+function buildKeypad() {
+  const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'];
+  $('#keypad').innerHTML = keys.map(k => k === '' ? '<button class="ghost" data-k="ok">OK</button>' : `<button ${k === '⌫' ? 'class="ghost"' : ''} data-k="${k}">${k}</button>`).join('');
+}
+function renderDots() { $('#pinDots').innerHTML = Array.from({ length: Math.max(4, L.entry.length) }, (_, i) => `<i class="${i < L.entry.length ? 'f' : ''}"></i>`).join(''); }
+function lock() {
+  if (!settings.pinHash) { toast('Set a PIN in Settings first'); return; }
+  S.locked = true; L.entry = ''; renderDots(); $('#pinErr').textContent = ''; $('#lock').classList.add('on'); stopCamera(); closeDrawer();
+}
+async function tryUnlock() {
+  if (Date.now() < L.until) { $('#pinErr').textContent = `Too many attempts. Wait ${Math.ceil((L.until - Date.now()) / 1000)} s`; return; }
+  if (L.entry.length < 4) return;
+  if (await hashPin(L.entry, settings.pinSalt) === settings.pinHash) {
+    L.fails = 0; S.locked = false; $('#lock').classList.remove('on'); if (S.tab === 'scan') resumeSource();
+  } else {
+    L.fails++; L.entry = ''; renderDots(); buzz(120);
+    if (L.fails >= 5) { L.until = Date.now() + 30000; L.fails = 0; $('#pinErr').textContent = 'Too many attempts. Locked for 30 s'; }
+    else $('#pinErr').textContent = 'Incorrect PIN';
+  }
+}
+$('#keypad').addEventListener('click', e => {
+  const k = e.target.dataset.k; if (!k) return;
+  if (k === '⌫') L.entry = L.entry.slice(0, -1); else if (k === 'ok') return tryUnlock();
+  else if (L.entry.length < 8) L.entry += k;
+  $('#pinErr').textContent = ''; renderDots();
+  if (L.entry.length >= 4) hashPin(L.entry, settings.pinSalt).then(h => { if (h === settings.pinHash) tryUnlock(); });
+});
+document.addEventListener('keydown', e => {
+  if (!S.locked) return;
+  if (/^\d$/.test(e.key) && L.entry.length < 8) { L.entry += e.key; renderDots(); if (L.entry.length >= 4) hashPin(L.entry, settings.pinSalt).then(h => { if (h === settings.pinHash) tryUnlock(); }); }
+  else if (e.key === 'Backspace') { L.entry = L.entry.slice(0, -1); renderDots(); }
+  else if (e.key === 'Enter') tryUnlock();
+});
+
+/* ------------------------------------------------------------------ dialogs */
+function openModal(html) { $('#modalCard').innerHTML = html; $('#modal').classList.add('on'); }
+function closeModal() { $('#modal').classList.remove('on'); }
+function confirmDialog(title, body) {
+  return new Promise(res => {
+    openModal(`<h3>${esc(title)}</h3><p>${esc(body)}</p><div class="btns" style="margin-top:16px"><button class="btn" data-r="0">Cancel</button><button class="btn danger" data-r="1">Confirm</button></div>`);
+    $('#modalCard').onclick = e => { const r = e.target.dataset.r; if (r == null) return; closeModal(); res(r === '1'); };
+  });
+}
+function promptDialog(title, value, ph, secret) {
+  return new Promise(res => {
+    openModal(`<h3>${esc(title)}</h3><div class="field" style="margin-top:12px"><input id="pIn" ${secret ? 'type="password" inputmode="numeric" autocomplete="off"' : ''} value="${esc(value)}" placeholder="${esc(ph)}"></div>
+      <div class="btns"><button class="btn" data-r="0">Cancel</button><button class="btn primary" data-r="1">OK</button></div>`);
+    const inp = $('#pIn'); setTimeout(() => inp.focus(), 50);
+    inp.onkeydown = e => { if (e.key === 'Enter') { closeModal(); res(inp.value); } };
+    $('#modalCard').onclick = e => { const r = e.target.dataset.r; if (r == null) return; closeModal(); res(r === '1' ? inp.value : null); };
+  });
+}
+const INFO = {
+  disclaimer: `<h3>Intended use &amp; safety</h3>
+    <p><b>For professional use only.</b> Sakhivas is a vascular <i>visualization aid</i> intended to support trained healthcare professionals during peripheral venous access assessment.</p>
+    <ul><li>Not intended for self-diagnosis or self-injection.</li><li>It does not replace palpation, clinical judgement or ultrasound guidance.</li>
+    <li>Displayed vessels, target guides, confidence and quality scores are image-analysis estimates and can be incomplete or wrong (e.g. depth, valves, arteries, tendons, scars, tattoos, hair, lighting).</li>
+    <li>With a standard phone camera, visibility depends on skin tone, lighting and vessel depth. The NIR attachment improves contrast.</li>
+    <li>Always follow your institution's protocols.</li></ul>`,
+  help: `<h3>Scanning tips</h3><ul>
+    <li>Hold the phone 15–25 cm from the skin and keep the limb inside the brackets.</li>
+    <li>Use even, diffuse lighting; avoid glare and direct sunlight. Turn on the light (⚡) if it's dark.</li>
+    <li>A tourniquet, warmth, or lowering the limb can make veins more prominent.</li>
+    <li>Wait for <b>Scan Quality: Good</b> before capturing; tap ⏸ to freeze a frame.</li>
+    <li><b>Enhanced</b> view shows the contrast-boosted image used for detection; <b>Map only</b> shows the vessel map alone.</li>
+    <li>If the overlay misses areas on some skin tones or lighting, set <i>Detection region → Entire frame</i> in Settings.</li>
+    <li>With the Sakhivas NIR attachment, switch <i>Imaging mode → NIR</i>.</li></ul>`,
+  about: `<h3>Sakhivas Medical</h3><p>AI-powered vascular imaging · Version ${VERSION}</p>
+    <p><b>Intelligent imaging.</b> Adaptive contrast normalisation and a multi-scale vessel (Hessian ridge) detector run in real time.</p>
+    <p><b>Secure &amp; private.</b> Everything is processed on this device. Scans are stored locally, can be PIN-protected and auto-deleted, and never uploaded.</p>
+    <p><b>Fast. Accurate. Reliable.</b> Live quality checks (exposure, focus, motion, coverage) and a confidence score help you know when the image is trustworthy.</p>`
+};
+function infoDialog(k) { openModal(INFO[k] + '<button class="btn primary block" style="margin-top:12px" id="mClose">Close</button>'); $('#mClose').onclick = closeModal; }
+function disclaimerGate() {
+  return new Promise(res => {
+    if (settings.ack) return res();
+    openModal(`<div class="brand"><img src="icon.svg" alt=""><div><div class="n">SAKHI<span>VAS</span></div><div class="m">MEDICAL™</div></div></div>
+      ${INFO.disclaimer.replace('<h3>Intended use &amp; safety</h3>', '<h3 style="margin-top:12px">Before you begin</h3>')}
+      <label class="check"><input type="checkbox" id="ackBox"> I am a healthcare professional and understand this is a visualization aid, not a diagnostic device.</label>
+      <button class="btn primary block" id="ackBtn" disabled>Continue</button>`);
+    $('#ackBox').onchange = e => $('#ackBtn').disabled = !e.target.checked;
+    $('#ackBtn').onclick = () => { settings.ack = true; saveSettings(); closeModal(); res(); };
+  });
+}
+
+/* ------------------------------------------------------------------ navigation & drawer */
+const TITLES = { scan: 'Live Scan', map: 'Vascular Map', history: 'History', settings: 'Settings' };
+function go(tab) {
+  S.tab = tab;
+  $$('.screen').forEach(s => s.classList.toggle('active', s.id === 'scr-' + tab));
+  $$('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
+  $('#screenTitle').textContent = TITLES[tab];
+  document.title = 'Sakhivas Medical – ' + TITLES[tab];
+  if (tab === 'scan') resumeSource(); else if (S.srcType === 'camera') stopCamera();
+  if (tab === 'map') { $('#mapEmpty').hidden = !!S.scan; $('#mapBody').hidden = !S.scan; requestAnimationFrame(drawMap); }
+  if (tab === 'history') renderHistory();
+  if (tab === 'settings') { syncSettingsUI(); updateStorageInfo(); }
+}
+function resumeSource() {
+  if (S.locked || S.tab !== 'scan') return;
+  if (S.srcType === 'camera' || !S.srcType) { if (!S.stream) useCamera(); }
+}
+$$('.tab').forEach(t => t.onclick = () => go(t.dataset.tab));
+document.addEventListener('click', e => { const g = e.target.closest('[data-goto]'); if (g) go(g.dataset.goto); });
+$('#gearBtn').onclick = () => go('settings');
+const closeDrawer = () => { $('#drawer').classList.remove('on'); $('#scrim').classList.remove('on'); };
+$('#menuBtn').onclick = () => { $('#drawer').classList.add('on'); $('#scrim').classList.add('on'); };
+$('#scrim').onclick = closeDrawer;
+$('#drawer').addEventListener('click', async e => {
+  const a = e.target.closest('[data-act]')?.dataset.act; if (!a) return; closeDrawer();
+  if (a === 'lock') lock();
+  else if (a === 'install' && S.deferredInstall) { S.deferredInstall.prompt(); S.deferredInstall = null; $('#installItem').hidden = true; }
+  else if (INFO[a]) infoDialog(a);
+});
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.deferredInstall = e; $('#installItem').hidden = false; });
+window.addEventListener('resize', () => { if (S.tab === 'map') drawMap(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (S.srcType === 'camera') stopCamera();             // privacy: release camera in background
+    if (settings.pinHash && settings.autoLock) lock();
+  } else if (S.tab === 'scan') resumeSource();
+});
+
+/* ------------------------------------------------------------------ boot */
+(async function boot() {
+  buildKeypad(); syncSettingsUI();
+  applyRetention().catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+  await disclaimerGate();
+  if (settings.pinHash) lock();
+  const p = new URLSearchParams(location.search).get('source');
+  if (p === 'demo') useDemo(); else if (!S.locked) useCamera();
+})();
+</script>
+</body>
+</html>

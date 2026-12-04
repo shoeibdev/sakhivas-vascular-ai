@@ -1,0 +1,14 @@
+{
+  "name": "Sakhivas Medical – Vascular Imaging",
+  "short_name": "Sakhivas",
+  "description": "AI-powered vascular visualization for healthcare professionals.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#05090c",
+  "theme_color": "#05090c",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
